@@ -57,10 +57,9 @@ class Corr_mat:
         # initialize
         if mat is not None and dim is None:
             dim = np.size(mat, 0)
-        elif mat is None and dim is not None:
-            self.dim = dim
-        else:
+        elif mat is not None or dim is None:
             raise ValueError("Give exactly one of {`dim`, `mat`} parameters.")
+        self.dim = dim
 
         if rg is None:
             rg = Generator(PCG64())
@@ -69,7 +68,10 @@ class Corr_mat:
         self.make_corr_mat = self.normalize_correlation_matrix
         self.set_method(method)
 
-        self.set_mat(**method_args)
+        if mat is None:
+            self.set_mat(**method_args)
+        else:
+            self.mat = np.array(mat, dtype=float)
 
     def set_dim(self, dim: int) -> None:
         """Set dimension for correlation matrix.
