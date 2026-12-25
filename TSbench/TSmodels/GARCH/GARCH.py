@@ -20,7 +20,7 @@ class GARCH(GeneratorModel):
         C (np.ndarray, optional): Field to specify constant to add to the
             generated variance. Needs to be positive definite. Default is the
             identity matrix.
-        drift (int, optional): Specifes the drift of the model. Default is 0.
+        drift (float, optional): Mean of the returns. Default is 0.
         **model_args: Arguments for `models` `Model`.
             Possible keywords are `dim`, `lag` and `corr_mat`.
 
@@ -29,14 +29,14 @@ class GARCH(GeneratorModel):
     A: np.ndarray
     B: np.ndarray
     C: np.ndarray
-    drift: int
+    drift: float
 
     def __init__(
         self,
         A: Optional[np.ndarray] = None,
         B: Optional[np.ndarray] = None,
         C: Optional[np.ndarray] = None,
-        drift: int = 0,
+        drift: float = 0,
         **model_args,
     ) -> None:
         """Initialize GARCH."""
@@ -54,23 +54,23 @@ class GARCH(GeneratorModel):
         #     self.lag = max(p, q)
         #     # a tester pour dim > 1
 
+        # The scale keeps the sum of the random weights A and B below 1 (its
+        # spectral radius if dim > 1), so that the variance does not diverge.
+        scale = 2 * self.lag * self.dim
+
         # Initialize A with lag
         if A is None:
             if self.dim == 1:
-                A = self.rg.uniform(size=(self.lag)) / self.lag
+                A = self.rg.uniform(size=(self.lag)) / scale
             else:
-                A = self.rg.uniform(size=(self.lag, self.dim, self.dim)) / (
-                    np.sqrt(9 * self.lag)
-                )
+                A = self.rg.uniform(size=(self.lag, self.dim, self.dim)) / scale
 
         # Initialize B with lag
         if B is None:
             if self.dim == 1:
-                B = self.rg.uniform(size=(self.lag)) / self.lag
+                B = self.rg.uniform(size=(self.lag)) / scale
             else:
-                B = self.rg.uniform(size=(self.lag, self.dim, self.dim)) / (
-                    np.sqrt(9 * self.lag)
-                )
+                B = self.rg.uniform(size=(self.lag, self.dim, self.dim)) / scale
 
         if self.dim == 1:
             self.A = np.array(A)
@@ -106,46 +106,52 @@ class GARCH(GeneratorModel):
     ) -> AnyData:
         """Generate `N` values using GARCH.
 
+        Always draws a new series, whatever the model already holds.
+
         Args:
             N (int): Number of observations to generate.
 
         Returns:
             dict[str, np.ndarray] : {key :value} outputs
                 - {"returns"  : np.ndarray of returns}
-                - {"vol"  : np.ndarray of vol}.
+                - {"vol"  : np.ndarray of vol (conditional standard deviation)}.
         """
-        # initial value
-        initial = self.get_data(tstype=np.ndarray)
-        epsilon = np.zeros((N - initial.shape[0], self.dim))
-        vol = np.zeros((N - initial.shape[0], self.dim))
-
-        if initial.size != 0:
-            # add initial to epsilon and vol
-            epsilon = np.concatenate((initial[:, :, 0], epsilon), axis=0)
-            vol = np.concatenate((initial[:, :, 1], vol), axis=0)
-
+        epsilon = np.zeros((N, self.dim))
+        h = np.zeros((N, self.dim))  # conditional variance
         z = self.rg.standard_normal(N)
 
         # generate
         for t in range(0, N):
-            vol[t] = np.sqrt(
-                (self.C + self.generate_ma(epsilon, t) + self.generate_ar(vol, t))[0, 0]
-            )
-            epsilon[t] = vol[t] * z[t]
+            h[t] = self.conditional_variance(epsilon, h, t)
+            epsilon[t] = np.sqrt(h[t]) * z[t]
 
         return self.set_data(
-            data=[epsilon.reshape(N, 1), vol.reshape(N, 1)],
+            data=[self.drift + epsilon.reshape(N, 1), np.sqrt(h).reshape(N, 1)],
             reset_timestamp=reset_timestamp,
             collision=collision,
         )
 
-    def generate_ar(self, vol: np.ndarray, t: int) -> np.ndarray:
+    def conditional_variance(self, epsilon: np.ndarray, h: np.ndarray, t: int) -> float:
+        """Variance at time `t` given the errors and variances before `t`.
+
+        Args:
+            epsilon (np.ndarray): Array of errors, one column.
+            h (np.ndarray): Array of conditional variances, one column.
+            t (int): The current time.
+
+        Returns:
+            float : Conditional variance.
+
+        """
+        return (self.C + self.generate_ma(epsilon, t) + self.generate_ar(h, t))[0, 0]
+
+    def generate_ar(self, h: np.ndarray, t: int) -> np.ndarray:
         """Generate the GARCH autoregressive process with lagged values.
 
         Use up until `self.p`.
 
         Args:
-            vol (np.ndarray): Array of lagged vol dimension-wise.
+            h (np.ndarray): Array of lagged variances dimension-wise.
             t (np.ndarray): The current time.
 
         Returns:
@@ -153,8 +159,8 @@ class GARCH(GeneratorModel):
 
         """
         y = np.zeros(1)
-        for j in range(0, self.p):
-            y += np.dot(self.B[j], vol[t - j - 1])
+        for j in range(0, min(self.p, t)):
+            y += np.dot(self.B[j], h[t - j - 1])
         return y
 
     def generate_ma(self, epsilon: np.ndarray, t: int) -> np.ndarray:
@@ -171,7 +177,7 @@ class GARCH(GeneratorModel):
 
         """
         y = np.zeros(1)
-        for j in range(0, self.q):
+        for j in range(0, min(self.q, t)):
             y += np.dot(
                 self.A[j], np.dot(epsilon[t - j - 1], np.transpose(epsilon[t - j - 1]))
             )
