@@ -133,14 +133,15 @@ class ARMA(Model):
                 x[k, t] += self.flipped_dot(self.ma[k, :], z[k, t - self.q : t + 1])
         # x = z
 
+        # `ar[:, 0]` is 1, so the products below already include x[:, t]
         # initialize AR
         for t in range(1, self.p + 1):
             for k in range(0, self.dim):
-                x[k, t] += self.flipped_dot(self.ar[k, 0 : t + 1], x[k, 0 : t + 1])
+                x[k, t] = self.flipped_dot(self.ar[k, 0 : t + 1], x[k, 0 : t + 1])
 
         # generate AR
         for t in range(self.p + 1, N):
-            x[:, t] += self.flipped_dot_dimension_wise(
+            x[:, t] = self.flipped_dot_dimension_wise(
                 self.ar[:, :], x[:, t - self.p : t + 1]
             )  # x_{t-i-j}
 

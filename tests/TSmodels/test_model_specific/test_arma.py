@@ -60,6 +60,7 @@ import copy
 import numpy as np
 import pytest
 from numpy.random import PCG64, Generator
+from scipy.signal import lfilter
 
 from TSbench.TSmodels import ARMA
 
@@ -104,3 +105,23 @@ def test_generate_does_not_modify_input_data():
     model.generate(100)
 
     np.testing.assert_array_equal(df.to_numpy(), before.to_numpy())
+
+
+@pytest.mark.parametrize(
+    "ar, ma",
+    [
+        ([1.0], [1.0]),
+        ([1.0, -0.5], [1.0]),
+        ([1.0, -0.5], [1.0, 0.4]),
+        ([1.0, -0.5, 0.2], [1.0, 0.3]),
+        ([1.0, -0.5], [1.0, 0.3, 0.2]),
+    ],
+)
+def test_generate_follows_arma_recursion(ar, ma):
+    """The series is the ARMA filter of the noise, as in statsmodels."""
+    model = ARMA(ar=np.array(ar), ma=np.array(ma), rg=Generator(PCG64(1234)))
+    noise = copy.deepcopy(model.rg).standard_normal(200)
+
+    model.generate(200)
+
+    np.testing.assert_allclose(_values(model)[:, 0], lfilter(ma, ar, noise))
