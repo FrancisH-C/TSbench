@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from numpy.random import PCG64, Generator
 
-from TSbench.TSmodels import GARCH, VEC_GARCH, VEC_SPD_GARCH
+from TSbench.TSmodels import DCC_GARCH, GARCH, VEC_GARCH, VEC_SPD_GARCH
 
 
 def _garch(a=0.1, b=0.8, c=1.0, **model_args):
@@ -105,3 +105,62 @@ def test_vec_spd_garch_accepts_any_weights(dim):
         weights = rg.uniform(-0.3, 0.3, size=(2, 1, dim, dim))
         model = VEC_SPD_GARCH(dim=dim, A=weights[0], B=weights[1], rg=rg)
         assert np.isfinite(model.generate(500).to_numpy()).all()
+
+
+def _dcc(R, **model_args):
+    return DCC_GARCH(
+        dim=2,
+        univariate=[_garch(0.1, 0.8, 1.0), _garch(0.2, 0.5, 2.0)],
+        R=np.array(R),
+        rg=Generator(PCG64(1234)),
+        **model_args,
+    )
+
+
+def test_dcc_garch_with_independent_dimensions():
+    """Without correlation, each dimension is its univariate GARCH."""
+    model = _dcc(np.eye(2), theta1=0, theta2=0)
+    noise = copy.deepcopy(model.rg).standard_normal((2, 300))
+
+    returns = _returns(model.generate(300))
+
+    np.testing.assert_allclose(returns[:, 0], _reference(noise[0], 0.1, 0.8, 1.0)[0])
+    np.testing.assert_allclose(returns[:, 1], _reference(noise[1], 0.2, 0.5, 2.0)[0])
+
+
+def test_dcc_garch_moments():
+    """Variances are those of the univariate GARCH, correlation is close to R."""
+    model = _dcc([[1.0, 0.6], [0.6, 1.0]], theta1=0, theta2=0)
+    returns = _returns(model.generate(30000))
+    np.testing.assert_allclose(returns.var(axis=0), [10, 2 / 0.3], rtol=0.15)
+    np.testing.assert_allclose(np.corrcoef(returns.T)[0, 1], 0.6, atol=0.05)
+
+
+def test_dcc_garch_updates_correlation():
+    """R[t] = (1 - theta1 - theta2) R + theta1 Psi[t-1] + theta2 R[t-1]."""
+    R0 = np.array([[1.0, 0.6], [0.6, 1.0]])
+    model = _dcc(R0, theta1=0.1, theta2=0.7)
+    df = model.generate(100)
+    returns = _returns(df)
+    factors = df.iloc[:, 1:].to_numpy().reshape(100, 2, 2)
+    H = np.array([f @ f.T for f in factors])
+    sd = np.sqrt(np.array([np.diag(h) for h in H]))
+    u = returns / sd
+
+    R = R0
+    for t in range(100):
+        if t >= 2:
+            w = u[t - 2 : t]
+            psi = (w.T @ w) / np.outer(*2 * [np.linalg.norm(w, axis=0)])
+            R = 0.2 * R0 + 0.1 * psi + 0.7 * R
+        np.testing.assert_allclose(H[t] / np.outer(sd[t], sd[t]), R)
+    np.testing.assert_array_equal(model.R, R0)
+
+
+def test_dcc_garch_is_reproducible():
+    for dim in (2, 4):
+        first, second = (
+            DCC_GARCH(dim=dim, lag=2, rg=Generator(PCG64(5))).generate(200)
+            for _ in range(2)
+        )
+        np.testing.assert_array_equal(first, second)
