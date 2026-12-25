@@ -17,6 +17,10 @@ from TSbench.TSmodels.models import Model
 class ARMA(Model):
     """Generate outputs using the ARIMA models within a simulation.
 
+    The weights are those of the lag polynomials, leading 1 included, as in
+    `statsmodels`. For x[t] = 0.75 x[t-1] - 0.25 x[t-2] + z[t] + 0.3 z[t-1], use
+    `ar=[1, -0.75, 0.25]` and `ma=[1, 0.3]`.
+
     Args:
         p (int): Lag for the autoregressive process.
         d (int): Specifies how many times to difference the timeseries.
@@ -24,9 +28,11 @@ class ARMA(Model):
         q (int): Lag for the moving average process.
         ar (np.ndarray): Field to specify weigths of the autoregressive process.
         ma (np.ndarray): Field to specify weigths of the moving average process.
-        drift (int): Specifes the drift of the model. Default is 0.
-        variance (float): Specifes the variance of the model. Default is 1.
-        **model_args: Arguments for `Model`.
+        drift (float): Constant added at each step of the recursion, before
+            integration if `d` > 0. Default is 0.
+        variance (float): Variance of the noise. Default is 1.
+        **model_args: Arguments for `Model`. `corr_mat` is the correlation of the
+            noise between dimensions.
 
     Examples:
         >>> from TSbench.models import ARMA
@@ -40,7 +46,7 @@ class ARMA(Model):
     q: int
     ar: np.ndarray
     ma: np.ndarray
-    drift: int
+    drift: float
 
     def __init__(
         self,
@@ -49,7 +55,7 @@ class ARMA(Model):
         q: Optional[int] = None,
         ar: Optional[np.ndarray] = None,
         ma: Optional[np.ndarray] = None,
-        drift: int = 0,
+        drift: float = 0,
         variance: float = 1,
         **model_args,
     ) -> None:
@@ -64,6 +70,14 @@ class ARMA(Model):
                 "2. For the AR process with `ar` or `p` "
                 "and for the MA process with `ma` or `q`"
             )
+
+        for name, order, weights in (("p", p, ar), ("q", q, ma)):
+            if order is not None and weights is not None:
+                if np.array(weights, ndmin=2).shape[1] != order + 1:
+                    raise ValueError(
+                        f"`{name}`={order} needs {order + 1} weights per dimension, "
+                        "the leading 1 included"
+                    )
 
         # Initialize with lag
         if p is None:
@@ -105,35 +119,22 @@ class ARMA(Model):
     def generate(
         self, N: int, reset_timestamp: bool = True, collision: str = "overwrite"
     ) -> AnyData:
-        """Generate `T` values using Constant.
+        """Generate `N` values using ARMA.
 
-        Set self.data to the generated values.
+        Always draws a new series: observations already held by the model are
+        neither read nor modified, only replaced according to `collision`.
 
         Args:
-            T (int): Number of observations to generate.
+            N (int): Number of observations to generate.
 
         Returns:
             np.ndarray: returns
         """
-        # initial value
-        initial = self.get_data(tstype=np.ndarray)
-        # initial is 0
-        if initial.size == 0:
-            x = np.zeros((N, self.dim))
-        elif N > initial.shape[0]:  # and initial.size != 0::
-            # initial is part of the initialization
-            x = np.zeros((N - initial.shape[0], self.dim))
-            # add initial to x
-            x = np.concatenate((initial, x), axis=0)
-        else:  # initial.shape[0] <= N
-            # initial is all of the initialization
-            x = initial[0:N]
-
-        # x is the transpose the feature
-        x = np.transpose(x)
+        x = np.zeros((self.dim, N))
 
         # random noise
         z = self.rg.standard_normal(size=(self.dim, N))
+        z = np.sqrt(self.variance) * (np.linalg.cholesky(self.sigma) @ z)
 
         # x[:, 0] = z[:, 0]
         # initialize MA
@@ -147,16 +148,23 @@ class ARMA(Model):
                 x[k, t] += self.flipped_dot(self.ma[k, :], z[k, t - self.q : t + 1])
         # x = z
 
+        x += self.drift
+
+        # `ar[:, 0]` is 1, so the products below already include x[:, t]
         # initialize AR
         for t in range(1, self.p + 1):
             for k in range(0, self.dim):
-                x[k, t] += self.flipped_dot(self.ar[k, 0 : t + 1], x[k, 0 : t + 1])
+                x[k, t] = self.flipped_dot(self.ar[k, 0 : t + 1], x[k, 0 : t + 1])
 
         # generate AR
         for t in range(self.p + 1, N):
-            x[:, t] += self.flipped_dot_dimension_wise(
+            x[:, t] = self.flipped_dot_dimension_wise(
                 self.ar[:, :], x[:, t - self.p : t + 1]
             )  # x_{t-i-j}
+
+        # the recursion above is that of the series differenced `d` times
+        for _ in range(self.d):
+            x = np.cumsum(x, axis=1)
 
         return self.set_data(
             data=np.transpose(x), reset_timestamp=reset_timestamp, collision=collision

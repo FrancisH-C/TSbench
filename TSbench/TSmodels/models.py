@@ -89,6 +89,8 @@ class BaseModel:
     def set_corr_mat(self, mat: Optional[np.ndarray] = None) -> None:
         if mat is None:
             self.corr_mat = Corr_mat(dim=self.dim, rg=self.rg)
+            # `Corr_mat` starts from a random matrix
+            self.corr_mat.uncorrelated()
         elif mat is not None:
             self.corr_mat = Corr_mat(mat=mat, rg=self.rg)
 
