@@ -125,3 +125,55 @@ def test_generate_follows_arma_recursion(ar, ma):
     model.generate(200)
 
     np.testing.assert_allclose(_values(model)[:, 0], lfilter(ma, ar, noise))
+
+
+def test_generate_uses_drift_and_variance():
+    ar, ma = [1.0, -0.5], [1.0, 0.4]
+    model = ARMA(
+        ar=np.array(ar),
+        ma=np.array(ma),
+        drift=3,
+        variance=0.25,
+        rg=Generator(PCG64(1234)),
+    )
+    noise = 0.5 * copy.deepcopy(model.rg).standard_normal(200)
+
+    model.generate(200)
+
+    expected = lfilter(ma, ar, noise) + lfilter([1.0], ar, np.full(200, 3.0))
+    np.testing.assert_allclose(_values(model)[:, 0], expected)
+
+
+@pytest.mark.parametrize("d", [1, 2])
+def test_generate_integrates(d):
+    model = ARMA(d=d, ar=[1.0, -0.5], ma=[1.0], drift=0.1, rg=Generator(PCG64(1)))
+    stationary = ARMA(ar=[1.0, -0.5], ma=[1.0], drift=0.1, rg=Generator(PCG64(1)))
+
+    model.generate(100)
+    stationary.generate(100)
+
+    np.testing.assert_allclose(
+        np.diff(_values(model)[:, 0], n=d), _values(stationary)[d:, 0]
+    )
+
+
+def test_generate_correlates_dimensions():
+    corr = np.array([[1.0, 0.6], [0.6, 1.0]])
+    model = ARMA(
+        dim=2,
+        ar=np.ones((2, 1)),
+        ma=np.ones((2, 1)),
+        corr_mat=corr,
+        rg=Generator(PCG64(1234)),
+    )
+
+    model.generate(20000)
+
+    np.testing.assert_allclose(np.cov(_values(model).T), corr, atol=0.03)
+
+
+def test_order_and_weights_must_agree():
+    with pytest.raises(ValueError, match="`p`=2 needs 3 weights"):
+        ARMA(p=2, q=1, ar=np.array([0.75, -0.25]), ma=np.array([1.0, 0.3]))
+    with pytest.raises(ValueError, match="`q`=1 needs 2 weights"):
+        ARMA(p=1, q=1, ar=np.array([1.0, -0.5]), ma=np.array([0.3]))
