@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from numpy.random import PCG64, Generator
 
-from TSbench.TSmodels import GARCH
+from TSbench.TSmodels import GARCH, VEC_GARCH, VEC_SPD_GARCH
 
 
 def _garch(a=0.1, b=0.8, c=1.0, **model_args):
@@ -59,3 +59,49 @@ def test_garch_default_weights_do_not_diverge(lag):
         model = GARCH(lag=lag, rg=Generator(PCG64(seed)))
         assert model.A.sum() + model.B.sum() < 1
         assert model.generate(1000)["vol"].max() < 100
+
+
+def _vec(model_class, **model_args):
+    """VEC-GARCH(1,1) whose covariance is positive definite."""
+    return model_class(
+        dim=2,
+        A=np.array([0.1 * np.eye(2)]),
+        B=np.array([0.8 * np.eye(2)]),
+        C=np.array([[1.0, 0.5], [0.5, 1.0]]),
+        rg=Generator(PCG64(1234)),
+        **model_args,
+    )
+
+
+def _returns(df):
+    return df["returns"].to_numpy().reshape(-1, 2)
+
+
+@pytest.mark.parametrize("model_class", [VEC_GARCH, VEC_SPD_GARCH])
+def test_vec_garch_follows_recursion(model_class):
+    model = _vec(model_class, drift=0.5)
+    noise = copy.deepcopy(model.rg).standard_normal((300, 2))
+
+    returns = _returns(model.generate(300))
+
+    e, H = np.zeros(2), np.eye(2)
+    for t in range(1, 300):
+        H = model.C + 0.1 * np.outer(e, e) + 0.8 * H
+        e = np.linalg.cholesky(H) @ noise[t]
+        np.testing.assert_allclose(returns[t], 0.5 + e)
+
+
+@pytest.mark.parametrize("model_class", [VEC_GARCH, VEC_SPD_GARCH])
+def test_vec_garch_unconditional_covariance(model_class):
+    """The covariance is C / (1 - 0.1 - 0.8)."""
+    returns = _returns(_vec(model_class).generate(50000))
+    np.testing.assert_allclose(np.cov(returns.T), [[10, 5], [5, 10]], rtol=0.15)
+
+
+@pytest.mark.parametrize("dim", [2, 3, 5])
+def test_vec_spd_garch_accepts_any_weights(dim):
+    for seed in range(5):
+        rg = Generator(PCG64(seed))
+        weights = rg.uniform(-0.3, 0.3, size=(2, 1, dim, dim))
+        model = VEC_SPD_GARCH(dim=dim, A=weights[0], B=weights[1], rg=rg)
+        assert np.isfinite(model.generate(500).to_numpy()).all()

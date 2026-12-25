@@ -37,30 +37,30 @@ class VEC_GARCH(GARCH):
         """
         # initialization
         epsilon = np.zeros((N, self.dim))
-        vol = np.zeros((N, self.dim, self.dim))
-        for t in range(N):
-            vol[t, :, :] = np.eye(self.dim, self.dim)
+        H = np.zeros((N, self.dim, self.dim))  # conditional covariance
+        vol = np.zeros((N, self.dim, self.dim))  # its Cholesky factor
+        H[: self.lag] = vol[: self.lag] = np.eye(self.dim)
         z = self.rg.standard_normal(size=(N, self.dim))
 
         # generate observations
         for t in range(self.lag, N):
-            vol[t, :, :] = (
-                self.C + self.generate_ma(epsilon, t) + self.generate_ar(vol, t)
-            )
-            vol[t, :, :] = cholesky(vol[t, :, :])
-            epsilon[t, :] = np.dot(vol[t, :, :], z[t, :])
+            H[t] = self.C + self.generate_ma(epsilon, t) + self.generate_ar(H, t)
+            vol[t] = cholesky(H[t])
+            epsilon[t] = np.dot(vol[t], z[t])
 
         return self.set_data(
-            data=[epsilon, vol], reset_timestamp=reset_timestamp, collision=collision
+            data=[self.drift + epsilon, vol],
+            reset_timestamp=reset_timestamp,
+            collision=collision,
         )
 
-    def generate_ar(self, vol: np.ndarray, t: int) -> np.ndarray:
+    def generate_ar(self, H: np.ndarray, t: int) -> np.ndarray:
         """Generate the VEC-GARCH autoregressive process.
 
         Use up until `self.p`.
 
         Args:
-            vol (np.ndarray): Array of lagged vol dimension-wise.
+            H (np.ndarray): Array of lagged covariance matrices.
             t (np.ndarray): The current time.
 
         Returns:
@@ -69,7 +69,7 @@ class VEC_GARCH(GARCH):
         """
         y = np.zeros((self.dim, self.dim))
         for j in range(0, self.p):
-            y += np.matmul(self.B[j, :, :], vol[t - j - 1, :, :])
+            y += np.matmul(self.B[j, :, :], H[t - j - 1, :, :])
         return y
 
     def generate_ma(self, epsilon: np.ndarray, t: int) -> np.ndarray:
@@ -125,33 +125,29 @@ class VEC_SPD_GARCH(VEC_GARCH):
         """
         # initialization
         epsilon = np.zeros((N, self.dim))
-        vol = np.zeros((N, self.dim, self.dim))
-        for t in range(N):
-            vol[t, :, :] = np.eye(self.dim, self.dim)
+        J = np.zeros((N, self.dim, self.dim))  # VEC-GARCH recursion
+        vol = np.zeros((N, self.dim, self.dim))  # Cholesky factor of the covariance
+        J[: self.lag] = vol[: self.lag] = np.eye(self.dim)
         z = self.rg.standard_normal(size=(N, self.dim))
 
         # generate observations
         translations = 0
         for t in range(self.lag, N):
-            vol[t, :, :] = (
-                self.C + self.generate_ma(epsilon, t) + self.generate_ar(vol, t)
-            )
+            J[t] = self.C + self.generate_ma(epsilon, t) + self.generate_ar(J, t)
 
             # Symmetrize
-            vol[t, :, :] = (vol[t, :, :] + np.transpose(vol[t, :, :])) / 2
+            H = (J[t] + np.transpose(J[t])) / 2
 
-            # Transalte to make positive definite
-            eigenvalues, _ = np.linalg.eigh(vol[t, :, :])
-            if eigenvalues[0] < 0:
-                # add the smallest egeinvalue to diagonal plus an epsilon to account for
-                # machine error.
-                vol[t, :, :] -= eigenvalues[0] * (
-                    np.eye(np.size(vol, 1)) + 2  # * 10 ** (-6)
-                )
+            # Smallest translation of the diagonal that makes it positive definite,
+            # with a margin for machine error
+            eigenvalues = np.linalg.eigvalsh(H)
+            margin = 1e-6 * np.abs(eigenvalues).max()
+            if eigenvalues[0] < margin:
+                H += (margin - eigenvalues[0]) * np.eye(self.dim)
                 translations += 1
 
-            vol[t, :, :] = cholesky(vol[t, :, :])
-            epsilon[t, :] = np.matmul(vol[t, :, :], z[t, :])
+            vol[t] = cholesky(H)
+            epsilon[t] = np.matmul(vol[t], z[t])
         if translations > 0 and verbose:
             print(
                 "Number of translations to make matrix positive definite :",
@@ -159,16 +155,18 @@ class VEC_SPD_GARCH(VEC_GARCH):
             )
 
         return self.set_data(
-            data=[epsilon, vol], reset_timestamp=reset_timestamp, collision=collision
+            data=[self.drift + epsilon, vol],
+            reset_timestamp=reset_timestamp,
+            collision=collision,
         )
 
-    def generate_ar(self, vol: np.ndarray, t: int) -> np.ndarray:
+    def generate_ar(self, H: np.ndarray, t: int) -> np.ndarray:
         """Generate the VEC-GARCH autoregressive process.
 
         Use up until `self.p`.
 
         Args:
-            vol (np.ndarray): Array of lagged vol dimension-wise.
+            H (np.ndarray): Array of lagged covariance matrices.
             t (np.ndarray): The current time.
 
         Returns:
@@ -177,7 +175,7 @@ class VEC_SPD_GARCH(VEC_GARCH):
         """
         y = np.zeros((self.dim, self.dim))
         for j in range(0, self.p):
-            y += np.matmul(self.B[j, :, :], vol[t - j - 1, :, :])
+            y += np.matmul(self.B[j, :, :], H[t - j - 1, :, :])
         return y
 
     def generate_ma(self, epsilon: np.ndarray, t: int) -> np.ndarray:
