@@ -169,9 +169,10 @@ class KerasModel(ForecastingModel):
 
         This relies on a small contract for subclasses: ``preprocess`` must
         read the **feature columns** (e.g. ``df.to_numpy()`` or by
-        ``feature_label``) rather than the frame's index, and ``model.predict``
-        on the last window must return the next observation. The loaded
-        history must hold at least one full window.
+        ``feature_label``) rather than the frame's index, and its last input
+        must be the one whose target is the last row of the frame. That row is
+        a placeholder here, so that the input ends with the latest known value.
+        The loaded history must hold at least one full window.
 
         Args:
             T (int): Number of steps to forecast.
@@ -189,7 +190,10 @@ class KerasModel(ForecastingModel):
         series = history.copy()
         predictions = []
         for _ in range(T):
-            frame = pd.DataFrame(series, columns=self.feature_label)
+            placeholder = series[-1:]  # row to forecast, its value is not used
+            frame = pd.DataFrame(
+                np.vstack([series, placeholder]), columns=self.feature_label
+            )
             inputs = np.asarray(self.preprocess(frame)[0])
             if len(inputs) == 0:
                 raise ValueError(
