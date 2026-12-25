@@ -54,3 +54,53 @@
 # # assert eq
 #
 # np.random.default_rng(seed)
+
+import copy
+
+import numpy as np
+import pytest
+from numpy.random import PCG64, Generator
+
+from TSbench.TSmodels import ARMA
+
+
+def _arma(dim=1, seed=1234):
+    """ARMA(1,1) with known weights, the leading 1 of each polynomial included."""
+    return ARMA(
+        dim=dim,
+        ar=np.tile([1.0, -0.5], (dim, 1)),
+        ma=np.tile([1.0, 0.4], (dim, 1)),
+        rg=Generator(PCG64(seed)),
+    )
+
+
+def _values(model):
+    return np.asarray(model.get_data(tstype=np.ndarray)).reshape(-1, model.dim)
+
+
+@pytest.mark.parametrize("dim", [1, 2])
+@pytest.mark.parametrize("N", [50, 100, 150])
+def test_generate_ignores_previous_data(dim, N):
+    """A second generation is a new series, whatever the model already holds."""
+    model = _arma(dim)
+    model.generate(100)
+    fresh = _arma(dim)
+    fresh.rg = copy.deepcopy(model.rg)
+
+    model.generate(N)
+    fresh.generate(N)
+
+    assert _values(model).shape == (N, dim)
+    np.testing.assert_allclose(_values(model), _values(fresh))
+
+
+def test_generate_does_not_modify_input_data():
+    """Data given to the model are left as they were."""
+    model = _arma()
+    df = model.generate(100).copy()
+    before = df.copy()
+
+    model.set_data(df)
+    model.generate(100)
+
+    np.testing.assert_array_equal(df.to_numpy(), before.to_numpy())

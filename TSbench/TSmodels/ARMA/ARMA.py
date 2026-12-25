@@ -105,32 +105,18 @@ class ARMA(Model):
     def generate(
         self, N: int, reset_timestamp: bool = True, collision: str = "overwrite"
     ) -> AnyData:
-        """Generate `T` values using Constant.
+        """Generate `N` values using ARMA.
 
-        Set self.data to the generated values.
+        Always draws a new series: observations already held by the model are
+        neither read nor modified, only replaced according to `collision`.
 
         Args:
-            T (int): Number of observations to generate.
+            N (int): Number of observations to generate.
 
         Returns:
             np.ndarray: returns
         """
-        # initial value
-        initial = self.get_data(tstype=np.ndarray)
-        # initial is 0
-        if initial.size == 0:
-            x = np.zeros((N, self.dim))
-        elif N > initial.shape[0]:  # and initial.size != 0::
-            # initial is part of the initialization
-            x = np.zeros((N - initial.shape[0], self.dim))
-            # add initial to x
-            x = np.concatenate((initial, x), axis=0)
-        else:  # initial.shape[0] <= N
-            # initial is all of the initialization
-            x = initial[0:N]
-
-        # x is the transpose the feature
-        x = np.transpose(x)
+        x = np.zeros((self.dim, N))
 
         # random noise
         z = self.rg.standard_normal(size=(self.dim, N))
