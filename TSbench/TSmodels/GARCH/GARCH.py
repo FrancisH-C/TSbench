@@ -54,23 +54,11 @@ class GARCH(GeneratorModel):
         #     self.lag = max(p, q)
         #     # a tester pour dim > 1
 
-        # The scale keeps the sum of the random weights A and B below 1 (its
-        # spectral radius if dim > 1), so that the variance does not diverge.
-        scale = 2 * self.lag * self.dim
-
-        # Initialize A with lag
+        # Initialize A and B with lag
         if A is None:
-            if self.dim == 1:
-                A = self.rg.uniform(size=(self.lag)) / scale
-            else:
-                A = self.rg.uniform(size=(self.lag, self.dim, self.dim)) / scale
-
-        # Initialize B with lag
+            A = self.random_weights()
         if B is None:
-            if self.dim == 1:
-                B = self.rg.uniform(size=(self.lag)) / scale
-            else:
-                B = self.rg.uniform(size=(self.lag, self.dim, self.dim)) / scale
+            B = self.random_weights()
 
         if self.dim == 1:
             self.A = np.array(A)
@@ -90,6 +78,22 @@ class GARCH(GeneratorModel):
         else:
             self.C = C
         self.drift = drift
+
+    def random_weights(self) -> np.ndarray:
+        """Random weights for `A` or `B`, one entry per lag.
+
+        The scale keeps the sum of the random weights A and B below 1, so that
+        the variance does not diverge.
+
+        Returns:
+            np.ndarray : Weights of shape `(lag,)`, or `(lag, dim, dim)` if
+                `dim` > 1.
+
+        """
+        scale = 2 * self.lag * self.dim
+        if self.dim == 1:
+            return self.rg.uniform(size=(self.lag)) / scale
+        return self.rg.uniform(size=(self.lag, self.dim, self.dim)) / scale
 
     def set_feature_label(self, feature_label: Optional[list[str]] = None) -> None:
         if feature_label is None:

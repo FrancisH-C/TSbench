@@ -11,16 +11,84 @@ from TSbench.TSmodels.models import GeneratorModel
 
 
 class VEC_GARCH(GARCH):
-    """Generate outputs using the VEC-GARCH models within a simulation.
+    """Generate outputs using the diagonal VEC-GARCH model within a simulation.
+
+    The conditional covariance follows, entry by entry,
+
+        H[t] = C + sum_j A[j] * (e[t-j-1] e[t-j-1]^T) + sum_j B[j] * H[t-j-1]
+
+    where `*` is the entrywise (Hadamard) product. Before the first observation,
+    the returns and covariances are 0, as in `GARCH`. `H[t]` is positive
+    definite when `C` is positive definite and every `A[j]` and `B[j]` is
+    symmetric positive semi-definite: these conditions are checked. Use
+    `VEC_SPD_GARCH` for other weights.
+
+    For instance, `A = [a * np.ones((dim, dim))]` and
+    `B = [b * np.ones((dim, dim))]` give H[t] = C + a e e^T + b H[t-1].
 
     Args:
         **garch_args: Arguments for `GARCH`. See `GARCH` documentation for a list
-            of all supported keywords.
+            of all supported keywords. `A` and `B` hold one `dim` by `dim`
+            matrix per lag.
     """
 
     def __init__(self, **garch_args) -> None:
         """Initialize VEC_GARCH."""
         super().__init__(**garch_args)
+        self.check_weights()
+
+    def random_weights(self) -> np.ndarray:
+        """Random symmetric positive semi-definite weights, one matrix per lag.
+
+        Each matrix is `D R D`, with `R` a random correlation matrix with
+        positive entries and the diagonal of `D**2` uniform on
+        `(0, 1 / (2 lag))`. The sum of the weights of `A` and `B` then stays
+        below 1 for every entry, so that the covariance does not diverge.
+
+        Returns:
+            np.ndarray : Weights of shape `(lag, dim, dim)`.
+
+        """
+        weights = np.empty((self.lag, self.dim, self.dim))
+        for j in range(self.lag):
+            G = self.rg.uniform(size=(self.dim, self.dim))
+            R = G @ G.T
+            sd = np.sqrt(np.diag(R))
+            R /= np.outer(sd, sd)
+            D = np.sqrt(self.rg.uniform(size=self.dim) / (2 * self.lag))
+            weights[j] = np.outer(D, D) * R
+        return weights
+
+    def check_weights(self) -> None:
+        """Check that the covariance stays positive definite.
+
+        Raises:
+            ValueError: If `C` is not symmetric positive definite, or if a
+                matrix of `A` or `B` is not symmetric positive semi-definite.
+
+        """
+        hint = " Use VEC_SPD_GARCH for other weights."
+        C = np.asarray(self.C, dtype=float)
+        if C.shape != (self.dim, self.dim) or not np.allclose(C, C.T):
+            raise ValueError(f"`C` must be a symmetric {self.dim}x{self.dim} matrix.")
+        if np.linalg.eigvalsh(C)[0] <= 0:
+            raise ValueError("`C` must be positive definite." + hint)
+        for name, weights in (("A", self.A), ("B", self.B)):
+            weights = np.asarray(weights, dtype=float)
+            if self.dim == 1:
+                weights = weights.reshape(-1, 1, 1)
+            if weights.shape[1:] != (self.dim, self.dim):
+                raise ValueError(
+                    f"`{name}` must hold one {self.dim}x{self.dim} matrix per lag."
+                )
+            for W in weights:
+                if not np.allclose(W, W.T):
+                    raise ValueError(f"`{name}` must be symmetric." + hint)
+                eigenvalues = np.linalg.eigvalsh(W)
+                if eigenvalues[0] < -1e-10 * max(1.0, np.abs(eigenvalues).max()):
+                    raise ValueError(
+                        f"`{name}` must be positive semi-definite." + hint
+                    )
 
     def generate(
         self, N: int, reset_timestamp: bool = True, collision: str = "overwrite"
@@ -39,11 +107,10 @@ class VEC_GARCH(GARCH):
         epsilon = np.zeros((N, self.dim))
         H = np.zeros((N, self.dim, self.dim))  # conditional covariance
         vol = np.zeros((N, self.dim, self.dim))  # its Cholesky factor
-        H[: self.lag] = vol[: self.lag] = np.eye(self.dim)
         z = self.rg.standard_normal(size=(N, self.dim))
 
         # generate observations
-        for t in range(self.lag, N):
+        for t in range(N):
             H[t] = self.C + self.generate_ma(epsilon, t) + self.generate_ar(H, t)
             vol[t] = cholesky(H[t])
             epsilon[t] = np.dot(vol[t], z[t])
@@ -68,8 +135,8 @@ class VEC_GARCH(GARCH):
 
         """
         y = np.zeros((self.dim, self.dim))
-        for j in range(0, self.p):
-            y += np.matmul(self.B[j, :, :], H[t - j - 1, :, :])
+        for j in range(0, min(self.p, t)):
+            y += self.B[j] * H[t - j - 1]
         return y
 
     def generate_ma(self, epsilon: np.ndarray, t: int) -> np.ndarray:
@@ -86,15 +153,17 @@ class VEC_GARCH(GARCH):
 
         """
         y = np.zeros((self.dim, self.dim))
-        for j in range(0, self.q):
-            y += np.matmul(
-                self.A[j, :, :], np.outer(epsilon[t - j - 1, :], epsilon[t - j - 1, :])
-            )
+        for j in range(0, min(self.q, t)):
+            y += self.A[j] * np.outer(epsilon[t - j - 1], epsilon[t - j - 1])
         return y
 
 
 class VEC_SPD_GARCH(VEC_GARCH):
     """Generate outputs using the SPD-VEC-GARCH models within a simulation.
+
+    Follows the `VEC_GARCH` recursion with any weights: when the symmetric part
+    of the recursion is not positive definite, its diagonal is translated by the
+    smallest amount that makes it so.
 
     Args:
         **garch_args: Arguments for `GARCH`. See `GARCH` documentation for a list
@@ -105,6 +174,9 @@ class VEC_SPD_GARCH(VEC_GARCH):
     def __init__(self, **garch_args) -> None:
         """Initialize VEC_SPC_GARCH."""
         super().__init__(**garch_args)
+
+    def check_weights(self) -> None:
+        """Accept any weights: `generate` makes the covariance positive definite."""
 
     def generate(
         self,
@@ -127,12 +199,11 @@ class VEC_SPD_GARCH(VEC_GARCH):
         epsilon = np.zeros((N, self.dim))
         J = np.zeros((N, self.dim, self.dim))  # VEC-GARCH recursion
         vol = np.zeros((N, self.dim, self.dim))  # Cholesky factor of the covariance
-        J[: self.lag] = vol[: self.lag] = np.eye(self.dim)
         z = self.rg.standard_normal(size=(N, self.dim))
 
         # generate observations
         translations = 0
-        for t in range(self.lag, N):
+        for t in range(N):
             J[t] = self.C + self.generate_ma(epsilon, t) + self.generate_ar(J, t)
 
             # Symmetrize
@@ -159,44 +230,6 @@ class VEC_SPD_GARCH(VEC_GARCH):
             reset_timestamp=reset_timestamp,
             collision=collision,
         )
-
-    def generate_ar(self, H: np.ndarray, t: int) -> np.ndarray:
-        """Generate the VEC-GARCH autoregressive process.
-
-        Use up until `self.p`.
-
-        Args:
-            H (np.ndarray): Array of lagged covariance matrices.
-            t (np.ndarray): The current time.
-
-        Returns:
-            np.ndarray : Generated autoregressive process.
-
-        """
-        y = np.zeros((self.dim, self.dim))
-        for j in range(0, self.p):
-            y += np.matmul(self.B[j, :, :], H[t - j - 1, :, :])
-        return y
-
-    def generate_ma(self, epsilon: np.ndarray, t: int) -> np.ndarray:
-        """Generate the VEC-SPD-GARCH moving average process.
-
-        Use up until `self.q`.
-
-        Args:
-            epsilon (np.ndarray): Array of lagged returns dimension-wise.
-            t (np.ndarray): The current time.
-
-        Returns:
-            np.ndarray : Generated moving average process.
-
-        """
-        y = np.zeros((self.dim, self.dim))
-        for j in range(0, self.q):
-            y += np.dot(
-                self.A[j, :, :], np.outer(epsilon[t - j - 1, :], epsilon[t - j - 1, :])
-            )
-        return y
 
     def __repr__(self) -> str:
         """VGARCH info and dimension."""

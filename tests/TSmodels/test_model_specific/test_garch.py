@@ -62,11 +62,11 @@ def test_garch_default_weights_do_not_diverge(lag):
 
 
 def _vec(model_class, **model_args):
-    """VEC-GARCH(1,1) whose covariance is positive definite."""
+    """Scalar VEC-GARCH(1,1): H[t] = C + 0.1 e[t-1] e[t-1]^T + 0.8 H[t-1]."""
     return model_class(
         dim=2,
-        A=np.array([0.1 * np.eye(2)]),
-        B=np.array([0.8 * np.eye(2)]),
+        A=np.array([0.1 * np.ones((2, 2))]),
+        B=np.array([0.8 * np.ones((2, 2))]),
         C=np.array([[1.0, 0.5], [0.5, 1.0]]),
         rg=Generator(PCG64(1234)),
         **model_args,
@@ -84,11 +84,65 @@ def test_vec_garch_follows_recursion(model_class):
 
     returns = _returns(model.generate(300))
 
-    e, H = np.zeros(2), np.eye(2)
-    for t in range(1, 300):
+    # before the first observation, returns and covariance are 0, as in GARCH
+    e, H = np.zeros(2), np.zeros((2, 2))
+    for t in range(300):
         H = model.C + 0.1 * np.outer(e, e) + 0.8 * H
         e = np.linalg.cholesky(H) @ noise[t]
         np.testing.assert_allclose(returns[t], 0.5 + e)
+
+
+def test_vec_garch_is_entrywise():
+    """Each entry of H follows its own GARCH recursion: A and B act entrywise."""
+    A = np.array([[[0.1, 0.02], [0.02, 0.2]]])
+    B = np.array([[[0.8, 0.3], [0.3, 0.6]]])
+    C = np.array([[1.0, 0.2], [0.2, 2.0]])
+    model = VEC_GARCH(dim=2, A=A, B=B, C=C, rg=Generator(PCG64(1234)))
+    noise = copy.deepcopy(model.rg).standard_normal((100, 2))
+
+    returns = _returns(model.generate(100))
+
+    e, H = np.zeros(2), np.zeros((2, 2))
+    for t in range(100):
+        H = C + A[0] * np.outer(e, e) + B[0] * H
+        e = np.linalg.cholesky(H) @ noise[t]
+        np.testing.assert_allclose(returns[t], e)
+
+
+@pytest.mark.parametrize("dim", [2, 3, 5])
+@pytest.mark.parametrize("lag", [1, 3])
+def test_vec_garch_default_weights_keep_covariance_positive_definite(dim, lag):
+    """Default weights used to make the covariance indefinite most of the time."""
+    for seed in range(10):
+        model = VEC_GARCH(dim=dim, lag=lag, rg=Generator(PCG64(seed)))
+        for W in (*model.A, *model.B):
+            np.testing.assert_allclose(W, W.T)
+            assert np.linalg.eigvalsh(W)[0] >= -1e-12
+        assert (model.A.sum(axis=0) + model.B.sum(axis=0) < 1).all()
+
+        returns = _returns_dim(model.generate(1000), dim)
+        assert np.isfinite(returns).all()
+        # the first `lag` returns used to be exactly 0
+        assert (returns[:lag] != 0).all()
+
+
+def _returns_dim(df, dim):
+    return df["returns"].to_numpy().reshape(-1, dim)
+
+
+@pytest.mark.parametrize(
+    "weights",
+    [
+        {"A": np.array([[[0.1, 0.3], [0.3, 0.1]]])},  # indefinite
+        {"B": np.array([[[0.5, 0.1], [0.2, 0.5]]])},  # not symmetric
+        {"C": np.array([[1.0, 2.0], [2.0, 1.0]])},  # indefinite
+    ],
+)
+def test_vec_garch_rejects_weights_without_positive_definite_covariance(weights):
+    with pytest.raises(ValueError, match="VEC_SPD_GARCH"):
+        VEC_GARCH(dim=2, lag=1, rg=Generator(PCG64(0)), **weights)
+    model = VEC_SPD_GARCH(dim=2, lag=1, rg=Generator(PCG64(0)), **weights)
+    assert np.isfinite(model.generate(200).to_numpy()).all()
 
 
 @pytest.mark.parametrize("model_class", [VEC_GARCH, VEC_SPD_GARCH])
