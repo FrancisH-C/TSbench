@@ -41,14 +41,24 @@ class Constant(Model):
     def train(self) -> "Constant":
         """Train model using `data` as the trainning set.
 
-        Args:
-            data (np.ndarray): Input data.
+        The constant of each dimension is the mean of its observations.
 
         Returns:
             Constant: Trained Constant model.
 
+        Raises:
+            ValueError: If the data does not have `dim` dimensions.
+
         """
-        self.constant = np.nanmean(self.get_data())
+        data = np.asarray(self.get_data(tstype=np.ndarray), dtype=float)
+        # (timestamps, dimensions, features)
+        data = data.reshape(len(data), data.shape[1] if data.ndim > 1 else 1, -1)
+        if data.shape[1] != self.dim:
+            raise ValueError(
+                f"The model has dim={self.dim}, but its data has "
+                f"{data.shape[1]} dimensions."
+            )
+        self.constant = np.nanmean(data, axis=(0, 2))
         return self
 
     def forecast(
