@@ -31,6 +31,7 @@ dependencies = [
 [project.optional-dependencies]
 test = ["flake8", "pytest", "pytest-cov", "setuptools"]
 docs = ["sphinx", "sphinx-automodapi", "furo", "nbsphinx", "ipywidgets"]
+notebook = ["ipywidgets"]
 # rpy2 does not support Windows, where rGARCH runs R with Rscript
 R = ["rpy2[all]; sys_platform != 'win32'"]
 keras = ["tensorflow"]
