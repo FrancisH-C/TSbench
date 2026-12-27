@@ -65,8 +65,7 @@ R support has three layers, installed in this order:
    Ubuntu's default repositories ship an older R, so you must install R from
    the CRAN apt repository (below).
 2. **The CRAN R packages**: ``rGARCH`` uses ``rugarch``, and ``jsonlite`` to
-   exchange data with ``Rscript``. The commands below also install ``rmgarch``
-   and ``MTS``.
+   exchange data with ``Rscript``.
 3. **The Python bridge**, ``rpy2``, installed via the ``[R]`` extra of TSbench.
    It is optional: without it, ``rGARCH`` runs R with ``Rscript``.
 
@@ -128,21 +127,21 @@ Fortran toolchain, the Python headers, and a few numeric libraries:
 
    sudo apt install -y \
      build-essential gfortran python3-dev \
-     r-base-dev libgmp-dev libmpfr-dev libnlopt-dev
+     r-base-dev libgmp-dev libnlopt-dev
 
 * ``build-essential`` / ``gfortran`` -- C and Fortran compilers used to build R
   packages and the ``rpy2`` C extension.
 * ``python3-dev`` -- Python headers required to build ``rpy2``.
 * ``r-base-dev`` -- R headers and the ``R CMD`` toolchain.
-* ``libgmp-dev`` / ``libmpfr-dev`` / ``libnlopt-dev`` -- numeric libraries
-  pulled in by ``rugarch`` / ``rmgarch`` and their dependencies.
+* ``libgmp-dev`` / ``libnlopt-dev`` -- numeric libraries used by the
+  dependencies of ``rugarch``.
 
 Step 3 -- Install the CRAN R packages
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 .. code-block:: shell
 
-   R -e 'install.packages(c("jsonlite","rugarch","rmgarch","MTS"), repos="https://cloud.r-project.org")'
+   R -e 'install.packages(c("jsonlite","rugarch"), repos="https://cloud.r-project.org")'
 
 This compiles the packages into your user R library and can take several
 minutes. It must finish without error before continuing.
@@ -306,13 +305,12 @@ Other distributions
 ~~~~~~~~~~~~~~~~~~~
 
 **Arch Linux.** Install the build toolchain, then pull the packages from the
-AUR (``r-rugarch``, ``r-rmgarch``, ``r-mts``, ``r-jsonlite``) or use the manual
-route below:
+AUR (``r-rugarch``, ``r-jsonlite``) or use the manual route below:
 
 .. code-block:: shell
 
    sudo pacman -S gcc-fortran tcl tk
-   R -e 'install.packages(c("jsonlite","rugarch","rmgarch","MTS"), repos="https://cloud.r-project.org")'
+   R -e 'install.packages(c("jsonlite","rugarch"), repos="https://cloud.r-project.org")'
    python -m pip install .[R]
 
 **Any distribution (manual).** Install a recent R (≥ 4.5.0) through your
@@ -320,5 +318,5 @@ package manager, then:
 
 .. code-block:: shell
 
-   R -e 'install.packages(c("jsonlite","rugarch","rmgarch","MTS"), repos="https://cloud.r-project.org")'
+   R -e 'install.packages(c("jsonlite","rugarch"), repos="https://cloud.r-project.org")'
    python -m pip install .[R]

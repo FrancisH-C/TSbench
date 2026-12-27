@@ -83,7 +83,7 @@ TSbench can use R models (rGARCH, which trains and forecasts GARCH with the R pa
 The quick path on Linux, once a recent R is installed:
 
 ```shell
-R -e 'install.packages(c("jsonlite","rugarch","rmgarch","MTS"), repos="https://cloud.r-project.org")'
+R -e 'install.packages(c("jsonlite","rugarch"), repos="https://cloud.r-project.org")'
 python -m pip install .[R]
 ```
 
