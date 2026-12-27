@@ -64,7 +64,8 @@ class BaseModel:
         self.lag = lag
 
         if loader is None:
-            self.loader = LoaderTSdf(datatype="Simulated")
+            loader = LoaderTSdf(datatype="Simulated")
+        self.loader = loader
 
         self.set_name(name)
         self.set_random_generator(rg)
