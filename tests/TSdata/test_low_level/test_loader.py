@@ -309,3 +309,14 @@ def test_complex_interactions():
     loader.add_feature(df_feature.copy(), ID="name2", feature=feature)
     assert same_data(loader.df.loc["name1"], solution_df.loc["added_ID"])
     assert same_data(loader.df.loc["name2"], solution_df.loc["added_ID"])
+
+
+def test_loader_without_path_stays_in_memory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    loader = LoaderTSdf(path=None, datatype="x")
+    loader.add_data(np.arange(3.0), ID="a")
+
+    assert list(loader.get_IDs()) == ["a"]
+    with pytest.raises(ValueError, match="in memory"):
+        loader.write()
+    assert list(tmp_path.iterdir()) == []

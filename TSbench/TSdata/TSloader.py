@@ -34,7 +34,7 @@ class TSloader:
 
     def __init__(
         self,
-        path: str = "data/",
+        path: Optional[str] = "data/",
         datatype: Optional[str] = None,
         split_pattern: Optional[np.ndarray] = None,
         subsplit_pattern: Optional[np.ndarray] = None,
@@ -45,7 +45,9 @@ class TSloader:
         """Initialize TSloader.
 
         Args:
-            path (str): Directory path for the dataset.
+            path (str, optional): Directory path for the dataset. With None, the
+                loader keeps its data in memory only: it reads nothing from disk,
+                and writing raises ValueError.
             datatype (str): Name of the datatype to load.
             split_pattern (np.ndarray, optional): File split names for the datatype.
             subsplit_pattern (np.ndarray, optional): Subset of splits to operate on.
@@ -110,11 +112,12 @@ class TSloader:
                 )
             )
 
-    def set_path(self, path: str, ensure_path=True) -> None:
+    def set_path(self, path: Optional[str], ensure_path=True) -> None:
         """Set the current path.
 
         Args:
-            path (str): The path to set.
+            path (str, optional): The path to set, or None to keep the data
+                in memory.
         """
         self.path = path
         if ensure_path:
@@ -259,6 +262,8 @@ class TSloader:
     def _create_path(self) -> None:
         """Create the dataset if it doesn't exsist."""
         # if path doesn't exsist.
+        if self.path is None:  # in memory only
+            return
         if self.path != "" and not os.path.isdir(self.path):
             # Create path
             if self.permission != "read":
@@ -279,7 +284,12 @@ class TSloader:
         Returns:
             str: Filename with appended the loader path.
 
+        Raises:
+            ValueError: If the loader has no path.
+
         """
+        if self.path is None:
+            raise ValueError("This loader keeps its data in memory: it has no path.")
         return os.path.join(self.path, filename)
 
     def list_datatypes(self) -> np.ndarray:
@@ -569,8 +579,9 @@ class TSloader:
             pd.DataFrame: The pandas' metadata.
 
         """
-        metadata_file = self.get_filename(for_metadata=True)
-        if os.path.isfile(metadata_file):
+        if self.path is not None and os.path.isfile(
+            metadata_file := self.get_filename(for_metadata=True)
+        ):
             self.metadata = pd.read_parquet(metadata_file)
         else:
             self.metadata = pd.DataFrame(index=pd.Index(["datatype"])).astype(object)
@@ -1011,8 +1022,11 @@ class TSloader:
             pd.DataFrame: The pandas' data.
 
         """
-        filename = self.get_filename()
-        if self.datatype is None or not os.path.isfile(filename):
+        if (
+            self.datatype is None
+            or self.path is None
+            or not os.path.isfile(filename := self.get_filename())
+        ):
             self.df = pd.DataFrame(
                 index=pd.MultiIndex.from_arrays(
                     [[], [], []], names=("ID", "timestamp", "dim")
@@ -1410,11 +1424,12 @@ class LoaderTSdf(TSloader):
         # Permissions
         super().__init__(**TSloader_args)
 
-    def set_path(self, path: str, ensure_path: bool = True) -> None:
+    def set_path(self, path: Optional[str], ensure_path: bool = True) -> None:
         """Set the current path.
 
         Args:
-            path (str): The path to set.
+            path (str, optional): The path to set, or None to keep the data
+                in memory.
         """
         self.path = path
         if ensure_path:
@@ -1448,8 +1463,9 @@ class LoaderTSdfCSV(LoaderTSdf):
             pd.DataFrame: The pandas' metadata.
 
         """
-        metadata_file = self.get_filename(for_metadata=True)
-        if os.path.isfile(metadata_file):
+        if self.path is not None and os.path.isfile(
+            metadata_file := self.get_filename(for_metadata=True)
+        ):
             self.metadata = pd.read_csv(metadata_file, dtype_backend="numpy_nullable")
             self.metadata.set_index(["datatype"], inplace=True, drop=True)
             # Ensure object dtype so cells can hold numpy arrays
@@ -1497,8 +1513,12 @@ class LoaderTSdfCSV(LoaderTSdf):
             pd.DataFrame: The pandas' data.
 
         """
-        filename = self.get_filename()
-        if self.datatype is None or not os.path.isfile(filename) or not self.autoload:
+        if (
+            self.datatype is None
+            or self.path is None
+            or not os.path.isfile(filename := self.get_filename())
+            or not self.autoload
+        ):
             self.df = pd.DataFrame(
                 index=pd.MultiIndex.from_arrays(
                     [[], [], []], names=("ID", "timestamp", "dim")

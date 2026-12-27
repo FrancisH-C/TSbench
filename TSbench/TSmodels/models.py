@@ -28,6 +28,8 @@ class BaseModel:
     other model specific parameters or raise an error.
 
     Args:
+        loader (TSloader, optional): Where the model keeps its data. Default is
+            a loader that keeps it in memory.
         dim (int): Dimension of the model. Default is 1.
         lag (int, optional): How much lag should the model use.
         corr_mat (Corr_at, optional): A way to manipulate correlation
@@ -64,7 +66,8 @@ class BaseModel:
         self.lag = lag
 
         if loader is None:
-            loader = LoaderTSdf(datatype="Simulated")
+            # in memory, so that a model neither writes nor reads files
+            loader = LoaderTSdf(path=None, datatype="Simulated")
         self.loader = loader
 
         self.set_name(name)
