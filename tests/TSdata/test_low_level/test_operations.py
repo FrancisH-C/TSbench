@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import pandas as pd
 
@@ -75,3 +77,26 @@ def test_operations():
     data_loader.set_path(data_path)
 
     DatasetOperations.merge_dataset([data_loader, multiprocess_loader], merge_path)
+
+
+def test_merge_dataset_copies_every_loader(tmp_path):
+    loaders = []
+    for name in ("A", "B", "C"):
+        loader = LoaderTSdf(path=str(tmp_path / name), datatype=name)
+        loader.add_data(np.arange(5.0), ID="id" + name)
+        loader.write()
+        loaders.append(loader)
+
+    merge_path = str(tmp_path / "merged")
+    merged = DatasetOperations.merge_dataset(loaders, merge_path)
+
+    assert sorted(os.listdir(merge_path)) == [
+        "A-1.pqt",
+        "B-1.pqt",
+        "C-1.pqt",
+        "metadata.pqt",
+    ]
+    assert list(merged.list_datatypes()) == ["A", "B", "C"]
+    for name in ("A", "B", "C"):
+        reloaded = LoaderTSdf(path=merge_path, datatype=name)
+        assert list(reloaded.get_IDs()) == ["id" + name]

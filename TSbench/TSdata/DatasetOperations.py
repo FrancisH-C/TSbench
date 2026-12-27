@@ -46,22 +46,24 @@ def merge_dataset(
         **merge_loader_args,
     )
 
-    i = 0
     for loader in loaders:
         if loader.path == merge_path:
             raise ValueError(
                 "The merge path needs to be distinct " + "from the path of all loaders."
             )
-    for filename in os.listdir(loader.path):
-        if filename == "metadata.pqt":
-            src = os.path.join(loader.path, filename)
-            dst = os.path.join(merge_path, "metadata-" + str(i) + ".pqt")
-            shutil.copyfile(src, dst)
-            i += 1
-        else:
-            src = os.path.join(loader.path, filename)
-            dst = os.path.join(merge_path, filename)
-            shutil.copyfile(src, dst)
+
+    i = 0
+    for loader in loaders:
+        for filename in os.listdir(loader.path):
+            if filename == "metadata.pqt":
+                src = os.path.join(loader.path, filename)
+                dst = os.path.join(merge_path, "metadata-" + str(i) + ".pqt")
+                shutil.copyfile(src, dst)
+                i += 1
+            else:
+                src = os.path.join(loader.path, filename)
+                dst = os.path.join(merge_path, filename)
+                shutil.copyfile(src, dst)
 
     merge_loader.merge_splitted_metadata(write_metadata=True, rm=True)
     return merge_loader
