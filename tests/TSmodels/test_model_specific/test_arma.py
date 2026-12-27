@@ -60,6 +60,7 @@ import warnings
 
 import numpy as np
 import pytest
+import statsmodels.api as sm
 from numpy.random import PCG64, Generator
 from scipy.signal import lfilter
 
@@ -205,3 +206,27 @@ def test_forecast_uses_only_the_current_series(dim):
 
     assert model.sm_arma.nobs == 5
     np.testing.assert_allclose(_values(model), _values(reference))
+
+
+@pytest.mark.parametrize("d", [1, 2])
+def test_multivariate_train_and_forecast_use_d(d):
+    model = ARMA(
+        dim=2,
+        d=d,
+        ar=np.tile([1.0, -0.5], (2, 1)),
+        ma=np.tile([1.0, 0.4], (2, 1)),
+        drift=0.5,
+        rg=Generator(PCG64(1234)),
+    )
+    model.generate(200)
+    data = _values(model)
+    model.train()
+    model.forecast(4)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit = sm.tsa.VARMAX(np.diff(data, n=d, axis=0), order=(1, 1)).fit()
+    expected = fit.forecast(4)  # of the differenced series
+    for j in reversed(range(d)):
+        expected = np.diff(data, n=j, axis=0)[-1] + np.cumsum(expected, axis=0)
+    np.testing.assert_allclose(_values(model), expected)

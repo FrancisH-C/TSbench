@@ -303,6 +303,23 @@ class ARMA(Model):
             self._name = name + info
         return self._name
 
+    def integrate(self, forecast: np.ndarray, data: np.ndarray) -> np.ndarray:
+        """Undo the `d` differences of a forecast, from the end of `data`.
+
+        Args:
+            forecast (np.ndarray): Forecast of the series differenced `d` times,
+                one row per timestamp.
+            data (np.ndarray): Series before the forecast, one row per timestamp.
+
+        Returns:
+            np.ndarray : Forecast of the series itself.
+
+        """
+        forecast = np.asarray(forecast)
+        for j in reversed(range(self.d)):
+            forecast = np.diff(data, n=j, axis=0)[-1] + np.cumsum(forecast, axis=0)
+        return forecast
+
     def params(self) -> Dict[str, Any]:
         """Constructor arguments of the ARMA model.
 
@@ -337,7 +354,8 @@ class ARMA(Model):
                 ).fit()
                 self.sm_arma.remove_data()
             else:
-                data = self.get_data(tstype=np.ndarray)
+                # VARMAX has no `d`: it models the series differenced `d` times
+                data = np.diff(self.get_data(tstype=np.ndarray), n=self.d, axis=0)
                 self.sm_arma = sm.tsa.VARMAX(data, order=(self.p, self.q)).fit()
 
                 # `remove_data` cause en error whenever apply is reused later
@@ -370,12 +388,17 @@ class ARMA(Model):
                 - {"returns" : np.ndarray of returns}
                 - {"vol" : np.ndarray of vol}.
         """
+        data = self.get_data(tstype=np.ndarray)
+        endog = data if self.dim == 1 else np.diff(data, n=self.d, axis=0)
+
         # the trained parameters, applied to the series the model holds now
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            self.sm_arma = self.sm_arma.apply(endog=self.get_data(tstype=np.ndarray))
+            self.sm_arma = self.sm_arma.apply(endog=endog)
 
         forecast = self.sm_arma.forecast(T)  # type: ignore
+        if self.dim > 1:
+            forecast = self.integrate(forecast, data)
 
         # numpy idiosyncratic detail :
         # (n,) array \neq (n,1) array, hence the reshape
