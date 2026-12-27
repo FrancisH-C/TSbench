@@ -195,9 +195,11 @@ def test_rscript_backend_without_r(monkeypatch):
 def test_default_backend(monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(r_backend.importlib.util, "find_spec", lambda _: object())
-        assert r_backend.default_backend() == "rpy2"
+        m.setattr(r_backend.os, "name", "posix")
+        elsewhere = r_backend.default_backend()
         m.setattr(r_backend.os, "name", "nt")
         on_windows = r_backend.default_backend()
+    assert elsewhere == "rpy2"
     assert on_windows == "Rscript"
 
     monkeypatch.setattr(r_backend.importlib.util, "find_spec", lambda _: None)
