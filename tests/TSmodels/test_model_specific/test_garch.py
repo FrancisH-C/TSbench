@@ -218,3 +218,20 @@ def test_dcc_garch_is_reproducible():
             for _ in range(2)
         )
         np.testing.assert_array_equal(first, second)
+
+
+def test_garch_accepts_a_scalar_c():
+    scalar = GARCH(
+        A=np.array([0.1]), B=np.array([0.8]), C=1.0, rg=Generator(PCG64(1234))
+    )
+    scalar.generate(20)
+    matrix = _garch()
+    matrix.generate(20)
+    np.testing.assert_array_equal(
+        scalar.get_data(tstype=np.ndarray), matrix.get_data(tstype=np.ndarray)
+    )
+
+
+def test_garch_is_univariate():
+    with pytest.raises(ValueError, match="VEC_GARCH"):
+        GARCH(dim=2)

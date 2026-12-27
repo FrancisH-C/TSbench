@@ -37,6 +37,9 @@ class VEC_GARCH(GARCH):
         super().__init__(**garch_args)
         self.check_weights()
 
+    def check_dim(self) -> None:
+        """Any dimension is allowed."""
+
     def random_weights(self) -> np.ndarray:
         """Random symmetric positive semi-definite weights, one matrix per lag.
 
