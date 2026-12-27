@@ -455,7 +455,7 @@ class TSloader:
                 memory) without 'overwrite' permission.
 
         """
-        if self.permission == "read" and self.write:
+        if self.permission == "read" and write_metadata:
             raise ValueError(
                 "You cannot write metadata while merging " + "with 'read' permission."
             )
