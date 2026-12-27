@@ -304,21 +304,19 @@ class ARMA(Model):
         return self._name
 
     def params(self) -> Dict[str, Any]:
-        """Parameters dictonary of the ARMA model.
+        """Constructor arguments of the ARMA model.
+
+        `ar` is the lag polynomial, as the constructor takes it, and not the
+        weights of the recursion stored in the attribute `ar`.
 
         Returns:
             dict[str, any] : Parameters of the ARMA model.
         """
-        return {
-            "dim": self.dim,
-            "lag": self.lag,
-            "mat": self.corr_mat.mat,
-            "drift": self.drift,
-            "variance": self.variance,
-            "ar": self.ar,
-            "d": self.d,
-            "ma": self.ma,
-        }
+        params = super().params()
+        ar = self.ar.copy()
+        ar[:, 1:] = -ar[:, 1:]
+        params["ar"] = ar
+        return params
 
     def train(self) -> "ARMA":
         """Train model using `series` as the trainning set.
