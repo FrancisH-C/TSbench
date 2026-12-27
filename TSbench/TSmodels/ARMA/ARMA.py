@@ -370,26 +370,10 @@ class ARMA(Model):
                 - {"returns" : np.ndarray of returns}
                 - {"vol" : np.ndarray of vol}.
         """
-
-        def sm_append(self):
-            """Append a serie to statsmodel endog variable."""
-            if (
-                self.sm_arma.model.endog is None
-                or self.sm_arma.model.endog.dtype
-                == "int64"  # more complex multivariate
-            ):
-                self.sm_arma = self.sm_arma.apply(
-                    endog=self.get_data(tstype=np.ndarray)
-                )
-            else:
-                self.sm_arma = self.sm_arma.append(
-                    endog=self.get_data(tstype=np.ndarray)
-                )
-
-            return
-
-        # update sm model with most recent available series
-        sm_append(self)
+        # the trained parameters, applied to the series the model holds now
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            self.sm_arma = self.sm_arma.apply(endog=self.get_data(tstype=np.ndarray))
 
         forecast = self.sm_arma.forecast(T)  # type: ignore
 

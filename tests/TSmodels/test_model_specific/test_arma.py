@@ -187,3 +187,21 @@ def test_train_keeps_the_warning_filters(dim):
     filters = list(warnings.filters)
     model.train()
     assert warnings.filters == filters
+
+
+@pytest.mark.parametrize("dim", [1, 2])
+def test_forecast_uses_only_the_current_series(dim):
+    model = _arma(dim=dim)
+    model.generate(200)
+    model.train()
+    reference = copy.deepcopy(model)
+    model.forecast(5)
+
+    other = _arma(dim=dim, seed=99)
+    other.generate(5)
+    for m in (model, reference):
+        m.set_data(other.get_data())
+        m.forecast(3)
+
+    assert model.sm_arma.nobs == 5
+    np.testing.assert_allclose(_values(model), _values(reference))
