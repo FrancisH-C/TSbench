@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import logging
 import math
 import os
@@ -1470,24 +1471,8 @@ class LoaderTSdfCSV(LoaderTSdf):
             self.metadata.set_index(["datatype"], inplace=True, drop=True)
             # Ensure object dtype so cells can hold numpy arrays
             self.metadata = self.metadata.astype(object)
-            # pd.read_csv gives string, parse it as np.ndarray
-            for index in self.metadata.index:
-                for column in self.metadata.columns:
-                    arr = self.metadata.at[index, column]
-                    if isinstance(arr, str):
-                        # parse string
-                        arr = re.sub(pattern=" ", repl=",", string=arr)
-                        arr = np.array(ast.literal_eval(arr))
-
-                        # change arr (of type str) in metadata into np.ndarray
-                        self.metadata.at[index, column] = arr
-
-                        # if ndim and length is 1, pandas reduce it to dim to 0.
-                        # This brings it back as it is suppose to be: ndim == 1.
-                        if arr.ndim == 1 and len(arr) == 1:
-                            self.metadata = self.metadata.map(
-                                lambda arr: np.array(arr, ndmin=1)
-                            )
+            # pd.read_csv gives strings: parse every one of them as np.ndarray
+            self.metadata = self.metadata.map(self._parse_metadata_cell)
         else:
             self.metadata = pd.DataFrame(
                 columns=pd.Index(["IDs", "features", "split_pattern"]),
@@ -1504,7 +1489,29 @@ class LoaderTSdfCSV(LoaderTSdf):
         """
         if self.permission == "read":
             raise ValueError("This loader has only 'read' permission.")
-        self.metadata.to_csv(self.get_filename(for_metadata=True))
+        # JSON lists, as str(array) cuts arrays of more than 1000 entries
+        self.metadata.map(lambda cell: json.dumps(np.asarray(cell).tolist())).to_csv(
+            self.get_filename(for_metadata=True)
+        )
+
+    @staticmethod
+    def _parse_metadata_cell(cell: object) -> np.ndarray:
+        """Parse a cell of the metadata read from CSV as a 1-D array.
+
+        Args:
+            cell (object): A JSON list, or the string of a numpy array as
+                written before, such as "['a' 'b']".
+
+        Returns:
+            np.ndarray: The array of the cell.
+
+        """
+        if isinstance(cell, str):
+            try:
+                cell = json.loads(cell)
+            except json.JSONDecodeError:
+                cell = ast.literal_eval(re.sub(pattern=" ", repl=",", string=cell))
+        return np.array(cell, ndmin=1)
 
     def load(self) -> pd.DataFrame:
         """Load datatatype's data.
@@ -1525,7 +1532,11 @@ class LoaderTSdfCSV(LoaderTSdf):
                 )
             )
         else:
-            self.df = pd.read_csv(filename)
+            self.df = pd.read_csv(
+                filename,
+                index_col=["ID", "timestamp", "dim"],
+                dtype={"ID": str, "dim": str},
+            )
 
         return self.df
 
