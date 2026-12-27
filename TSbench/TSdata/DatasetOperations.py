@@ -113,8 +113,8 @@ class InitializeCSV:
                 into a TSdf-compatible format.
             split_from_filename (Callable): Function that extracts a split label
                 from a CSV filename.
-            test (bool): If True, process only the first file and print debug
-                output. Default is False.
+            test (bool): If True, process only the first file, in alphabetical
+                order, print it and write nothing. Default is False.
 
         """
         self.datatype = datatype
@@ -126,8 +126,10 @@ class InitializeCSV:
 
     def initialize(self):
         """Read CSV files, process them, and write as Parquet via a LoaderTSdf."""
-        files = os.listdir(self.original_path)
-        loader = LoaderTSdf(path=self.processed_path, datatype=self.datatype)
+        files = sorted(os.listdir(self.original_path))
+        # In test mode, the loader keeps the data in memory only.
+        path = None if self.test else self.processed_path
+        loader = LoaderTSdf(path=path, datatype=self.datatype)
 
         for filename in files:
             df = pd.read_csv(os.path.join(self.original_path, filename))
@@ -146,7 +148,6 @@ class InitializeCSV:
                 print(loader.df.columns)
                 print(loader.df)
                 print(loader.metadata)
-                break
-            else:
-                loader.write()
+                return
+            loader.write()
         loader.update_metadata_from_dataset()
