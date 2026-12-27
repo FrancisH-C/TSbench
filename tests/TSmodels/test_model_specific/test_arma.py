@@ -56,6 +56,7 @@
 # np.random.default_rng(seed)
 
 import copy
+import warnings
 
 import numpy as np
 import pytest
@@ -177,3 +178,12 @@ def test_order_and_weights_must_agree():
         ARMA(p=2, q=1, ar=np.array([0.75, -0.25]), ma=np.array([1.0, 0.3]))
     with pytest.raises(ValueError, match="`q`=1 needs 2 weights"):
         ARMA(p=1, q=1, ar=np.array([1.0, -0.5]), ma=np.array([0.3]))
+
+
+@pytest.mark.parametrize("dim", [1, 2])
+def test_train_keeps_the_warning_filters(dim):
+    model = _arma(dim=dim)
+    model.generate(100)
+    filters = list(warnings.filters)
+    model.train()
+    assert warnings.filters == filters

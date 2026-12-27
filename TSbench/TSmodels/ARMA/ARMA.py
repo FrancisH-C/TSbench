@@ -328,20 +328,22 @@ class ARMA(Model):
             Model: Trained ARMA model.
 
         """
-        warnings.simplefilter("ignore")
-        if self.dim == 1:
-            self.sm_arma = ARIMA(
-                self.get_data(tstype=np.ndarray), order=(self.p, self.d, self.q)
-            ).fit()
-            self.sm_arma.remove_data()
-        else:
-            data = self.get_data(tstype=np.ndarray)
-            self.sm_arma = sm.tsa.VARMAX(data, order=(self.p, self.q)).fit()
+        # statsmodels warns about convergence and parameters: silenced here only
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            if self.dim == 1:
+                self.sm_arma = ARIMA(
+                    self.get_data(tstype=np.ndarray), order=(self.p, self.d, self.q)
+                ).fit()
+                self.sm_arma.remove_data()
+            else:
+                data = self.get_data(tstype=np.ndarray)
+                self.sm_arma = sm.tsa.VARMAX(data, order=(self.p, self.q)).fit()
 
-            # `remove_data` cause en error whenever apply is reused later
-            # to get the data back. This is why this is used instead.
-            removed = np.empty((1, self.dim), dtype=int)
-            self.sm_arma = self.sm_arma.apply(removed)  # type: ignore
+                # `remove_data` cause en error whenever apply is reused later
+                # to get the data back. This is why this is used instead.
+                removed = np.empty((1, self.dim), dtype=int)
+                self.sm_arma = self.sm_arma.apply(removed)  # type: ignore
         return self
 
     def forecast(
