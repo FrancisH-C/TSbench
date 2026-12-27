@@ -12,12 +12,17 @@ on:
 jobs:
   build:
 
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        # rGARCH runs R with rpy2 on Linux, and with Rscript on Windows
+        os: ["ubuntu-latest", "windows-latest"]
         r-version: ["4.6.0"]
         python-version: ["3.10"]
+    defaults:
+      run:
+        shell: bash
 
     steps:
     - uses: actions/checkout@v7
@@ -30,16 +35,24 @@ jobs:
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install system dependencies
+      if: runner.os == 'Linux'
       run: |
         sudo apt-get update
         sudo apt-get install -y libgmp-dev libmpfr-dev libnlopt-dev
     - name: Install dependencies
+      if: runner.os == 'Linux'
       run: |
         python -m pip install --upgrade pip
         python -m pip install flake8 pytest
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         python -m pip install -e .[all]
         R -e 'install.packages(c("jsonlite","rugarch","rmgarch","MTS"), repos="https://cloud.r-project.org")'
+    - name: Install dependencies (Windows)
+      if: runner.os == 'Windows'
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install -e .[test]
+        Rscript -e 'install.packages(c("jsonlite","rugarch"), repos="https://cloud.r-project.org")'
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
