@@ -1,6 +1,7 @@
 from TSbench.TSdata.TSloader import LoaderTSdf, LoadersProcess
 from TSbench.experiment.config import ExperimentConfig
 import numpy as np
+import pandas as pd
 
 
 class Experiment:
@@ -523,6 +524,9 @@ class Experiment:
         pairs are found from the models' names: feature and model names may
         contain ``"_"``. Results are keyed by ``(ID, model, metric)``.
 
+        The output data is read from disk, every split of it: see
+        ``_output_df``.
+
         Returns:
             dict: Nested dict ``{ID: {model: {metric_name: value}}}``,
             or empty dict if no metrics are configured.
@@ -532,11 +536,9 @@ class Experiment:
         if not metrics_fns:
             return {}
 
-        output_loader = self._output_loader
-
         results = {}
         try:
-            df = output_loader.get_df()
+            df = self._output_df()
         except Exception:
             return {}
 
@@ -555,12 +557,9 @@ class Experiment:
                     pairs.append((ff, base, model_name))
                     break
 
-        for ID in output_loader.get_IDs():
+        for ID in np.unique(df.index.get_level_values("ID")):
             results[ID] = {}
-            try:
-                id_df = output_loader.get_df(IDs=ID)
-            except Exception:
-                continue
+            id_df = df[df.index.get_level_values("ID") == ID]
             for ff, base, model_name in pairs:
                 y_true = id_df[base].to_numpy()
                 y_pred = id_df[ff].to_numpy()
@@ -572,6 +571,29 @@ class Experiment:
                     results[ID][model_name] = metric_results
 
         return results
+
+    def _output_df(self):
+        """Return the output data, every split of it.
+
+        The output process writes each split to disk. The experiment's output
+        loader holds at most the last split it processed, and none of them
+        when joblib workers processed copies of it, with
+        ``n_input_loaders > 1``: the splits are read again from disk.
+
+        Returns:
+            pd.DataFrame: The output data. For an output loader without a
+            path, the data it holds.
+
+        """
+        loader = self._output_loader
+        if loader.path is None:
+            return loader.get_df()
+        reader = type(loader)(path=loader.path, datatype=loader.datatype)
+        dfs = []
+        for split in reader.get_split_pattern():
+            reader.set_current_split(split)
+            dfs.append(reader.get_df())
+        return pd.concat(dfs) if dfs else reader.get_df()
 
     @property
     def results(self):

@@ -894,6 +894,43 @@ def test_metrics_pair_names_with_underscores(tmp_path):
     assert underscored["series"]["my_constant"] == plain["series"]["Constant"]
 
 
+def _split_results(path, n_input_loaders):
+    """Metrics of a Constant on a dataset with ID "a" in split 1, "b" in 2."""
+    loader = LoaderTSdf(path=path, datatype="x", split_pattern=np.array(["1", "2"]))
+    for split, ID, seed in (("1", "a", 1), ("2", "b", 2)):
+        loader.set_current_split(split)
+        series = ARMA(lag=1, rg=Generator(PCG64(seed)))
+        series.generate(100)
+        loader.add_data(series.get_data(), ID=ID, collision="overwrite")
+        loader.write()
+
+    cnst = Constant(rg=Generator(PCG64(3)))
+    cfg = ExperimentConfig(
+        general=General(
+            data_path=path, datatype="x", n_input_loaders=n_input_loaders
+        ),
+        train=Stage(models=[cnst], input_loaders_params={"end_index": 80}),
+        forecast=Stage(
+            models=[cnst], params={"T": 20},
+            input_loaders_params={"end_index": 80},
+        ),
+        output=Output(metrics=[mae]),
+    )
+    exp = Experiment(cfg)
+    exp.run()
+    return exp.results
+
+
+def test_metrics_cover_every_split(tmp_path):
+    """Metrics used to cover only the last split, or none with 2 loaders."""
+    sequential = _split_results(str(tmp_path / "one"), n_input_loaders=1)
+    assert set(sequential) == {"a", "b"}
+    assert all(set(sequential[ID]["Constant"]) == {"mae"} for ID in "ab")
+
+    parallel = _split_results(str(tmp_path / "two"), n_input_loaders=2)
+    assert parallel == sequential
+
+
 # ---------------------------------------------------------------------------
 # compute_metrics direct test
 # ---------------------------------------------------------------------------
