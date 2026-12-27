@@ -632,6 +632,10 @@ class TSloader:
     ) -> tuple[np.ndarray | pd.DataFrame, np.ndarray | pd.DataFrame]:
         """Split the current DataFrame into train and test sets.
 
+        The split is along the timestamps, shared by every ID and dimension:
+        the train set holds the first `train_size` share of the distinct
+        timestamps and the test set holds all the others.
+
         Args:
             train_size (float, optional): Proportion for training. Default is 0.7.
             test_size (float, optional): Proportion for testing. Default is 0.3.
@@ -659,7 +663,10 @@ class TSloader:
         if train_size + test_size != 1:
             raise ValueError("The sum of 'train_size' and 'test_size' must be 1.")
 
-        split_index = train_size * self.get_df().shape[0]
+        # Split the distinct timestamps, not the rows: there is one row per
+        # ID, timestamp and dimension.
+        timestamps = np.unique(self.df.index.get_level_values("timestamp"))
+        split_index = train_size * len(timestamps)
         if rounding == "before":
             split_index = math.floor(split_index)
         elif rounding == "after":
@@ -667,8 +674,8 @@ class TSloader:
         else:
             raise ValueError("rounding is either 'before' or 'after'.")
 
-        train = self.get_df(end_index=split_index)
-        test = self.get_df(start_index=split_index + 1)
+        train = self.get_df(timestamps=timestamps[:split_index])
+        test = self.get_df(timestamps=timestamps[split_index:])
         return train, test
 
     def get_timestamp(
