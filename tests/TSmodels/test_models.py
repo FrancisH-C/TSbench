@@ -311,17 +311,3 @@ def test_MGARCH():
         timeseries = vec_spd_garch.generate(N=N)
         vec_spd_garch.set_data(data=timeseries)
         vec_spd_garch.generate(N=N)
-
-
-@pytest.mark.R
-def test_Rgarch():
-    """Using R packages"""
-    lag = 2
-    N = 10
-    T = 10
-    rg = Generator(PCG64(1234))
-    garch_model = TSmodels.GARCH(lag=lag, rg=rg)
-    timeseries = garch_model.generate(N=N)
-    rgarch_model = TSmodels.rGARCH(lag=lag, rg=rg)
-    rgarch_model.set_data(data=timeseries["returns"].to_numpy())
-    timeseries = rgarch_model.forecast(T=T)

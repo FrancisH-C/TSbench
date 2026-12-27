@@ -10,9 +10,8 @@ from TSbench.TSmodels.simple import Constant
 if importlib.util.find_spec("keras") is not None:
     from TSbench.TSmodels.deep_learning import KerasModel
 
-if importlib.util.find_spec("rpy2") is not None:
-    from TSbench.TSmodels.R import rGARCH
-
+# R is needed only to train or forecast: rpy2 and R are imported on first use
+from TSbench.TSmodels.R import rGARCH
 from TSbench.TSmodels.point_process import Deterministic, PointProcess
 
 __all__ = [
