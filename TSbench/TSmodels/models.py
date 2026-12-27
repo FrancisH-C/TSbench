@@ -216,6 +216,15 @@ class BaseModel:
         Record data under given ID (used for data forecast).
         If None, it records under its own name (used for data generated)
 
+        Args:
+            loader (TSloader): Loader where to record the data.
+            ID (str, optional): ID of the data. Default is the model's name.
+            append_to_feature (str, optional): Suffix added to every feature
+                name, after "_".
+            feature_label (np.ndarray, optional): Feature names. Default is the
+                model's `feature_label`.
+            collision (str, optional): See `TSloader.add_data`.
+
         model.data (list[np.ndarray]): Every list entry (of type
             np.ndarray) is a feature with dimension T \times self.dim.
             The list is length is the length of the features.
@@ -229,14 +238,11 @@ class BaseModel:
         if ID is None:
             ID = str(self)
 
-        if append_to_feature is None:
+        if feature_label is None:
             feature_label = self.feature_label
-        else:
+        if append_to_feature is not None:
             feature_label = np.array(
-                [
-                    self.feature_label[i] + "_" + append_to_feature
-                    for i in range(len(self.feature_label))
-                ]
+                [feature + "_" + append_to_feature for feature in feature_label]
             )
 
         if data.shape[1] != len(feature_label):

@@ -39,3 +39,16 @@ def test_model_keeps_its_data_in_memory(tmp_path):
 def test_model_creates_no_directory(tmp_path):
     Constant().generate(3)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_register_data_uses_given_feature_label():
+    model = Constant(constant=np.array([1.0]))
+    model.generate(3)
+    loader = LoaderTSdf(path=None, datatype="x")
+
+    model.register_data(loader, feature_label=np.array(["mine"]))
+    model.register_data(
+        loader, feature_label=np.array(["mine"]), append_to_feature="forecast"
+    )
+
+    assert sorted(loader.df.columns) == ["mine", "mine_forecast"]
