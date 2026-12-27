@@ -75,18 +75,25 @@ Example notebooks:
 - [TSmodels usage](notebooks/TSmodels/example_TSmodels.ipynb) — defining, generating, training, and forecasting
 - [Experiment pipeline](notebooks/experiment/example_experiment.ipynb) — configuring and running a full experiment
 
-## R Integration (Linux Only)
+## R Integration
 
-TSbench can use R models (rGARCH) via `rpy2`. This requires R (≥ 4.5.0) and the CRAN packages `rugarch`, `rmgarch`, `MTS`, `jsonlite`. On Ubuntu, the default repositories ship an older R, so a recent R must be installed from CRAN first.
+TSbench can use R models (rGARCH, which trains and forecasts GARCH with the R package `rugarch`). R runs either in the Python process through `rpy2` (Linux), or in a new `Rscript` process at every call, which needs only R (Linux and Windows). Both need R (≥ 4.5.0) and the CRAN packages `rugarch` and `jsonlite`. On Ubuntu, the default repositories ship an older R, so a recent R must be installed from CRAN first.
 
-The quick path, once a recent R is installed:
+The quick path on Linux, once a recent R is installed:
 
 ```shell
 R -e 'install.packages(c("jsonlite","rugarch","rmgarch","MTS"), repos="https://cloud.r-project.org")'
 python -m pip install .[R]
 ```
 
-For the complete step-by-step guide on Ubuntu (plus Arch/other distros) see [Installing R support (rpy2)](https://francish-c.github.io/TSbench/installation.html).
+On Windows, install R from CRAN, put its `bin` directory on the `PATH` (or set `R_HOME`), then:
+
+```shell
+Rscript -e "install.packages(c('jsonlite','rugarch'), repos='https://cloud.r-project.org')"
+python -m pip install .
+```
+
+For the complete step-by-step guide on Ubuntu, Windows and other systems see [Installing R support](https://francish-c.github.io/TSbench/installation.html).
 
 ## Running Tests
 
