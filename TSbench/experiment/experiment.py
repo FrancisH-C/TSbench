@@ -154,9 +154,14 @@ class Experiment:
 
         def run_models(input_loader):
             if generate:
-                # IDs read before generating, so that no model generates from
-                # the series of another
+                # The dataset is read before generating, so that no model
+                # generates from the series of another, which can hold other
+                # features.
                 source_IDs = input_loader.get_IDs()
+                if not self.generate.id_wise:
+                    source_df = input_loader.get_df(
+                        **self.generate.input_loaders_params
+                    )
                 for model in self.generate.models:
                     if self.generate.id_wise:
                         for ID in source_IDs:
@@ -172,8 +177,7 @@ class Experiment:
                             model.register_data(input_loader, ID=generated_ID)
                             model.register_data(output_loader, ID=generated_ID)
                     else:
-                        df = input_loader.get_df(**self.generate.input_loaders_params)
-                        model.set_data(df)
+                        model.set_data(source_df)
                         model.generate(**self.generate.params)
                         model.register_data(input_loader)
                         model.register_data(output_loader)

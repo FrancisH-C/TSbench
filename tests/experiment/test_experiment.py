@@ -23,7 +23,7 @@ from TSbench.experiment import (
 )
 from TSbench.metrics import mae, rmse
 from TSbench.TSdata.TSloader import LoaderTSdf
-from TSbench.TSmodels import Constant, ARMA, VEC_SPD_GARCH
+from TSbench.TSmodels import ARMA, GARCH, Constant, VEC_SPD_GARCH
 
 
 # ---------------------------------------------------------------------------
@@ -774,6 +774,31 @@ def _write_series(path, series, feature):
     for ID, values in series.items():
         loader.add_data(values, ID=ID, feature_label=np.array([feature]))
     loader.write()
+
+
+@pytest.mark.parametrize("garch_first", [True, False])
+def test_generate_models_with_different_features(tmp_path, garch_first):
+    """Each model used to receive the series of the models before it, and
+    failed when they had another number of features."""
+    path = str(tmp_path / "data")
+    garch = GARCH(lag=1, rg=Generator(PCG64(1)), name="garch")  # returns, vol
+    arma = ARMA(lag=1, rg=Generator(PCG64(2)), name="arma")  # returns
+    models = [garch, arma] if garch_first else [arma, garch]
+    cfg = ExperimentConfig(
+        general=General(data_path=path),
+        generate=Stage(models=models, params={"N": 20}),
+    )
+
+    Experiment(cfg).run()
+
+    loader = LoaderTSdf(datatype="simulated", path=path)
+    assert sorted(loader.get_IDs().tolist()) == ["arma", "garch"]
+    assert loader.get_df(IDs="garch")[["returns", "vol"]].notna().all().all()
+    assert loader.get_df(IDs="arma")["returns"].notna().sum() == 20
+    np.testing.assert_allclose(
+        loader.get_df(IDs="garch")["returns"],
+        GARCH(lag=1, rg=Generator(PCG64(1))).generate(20)["returns"],
+    )
 
 
 # ---------------------------------------------------------------------------
