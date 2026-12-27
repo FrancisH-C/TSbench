@@ -22,3 +22,13 @@ def test_metadata():
     loader.add_data(TSdf, ID=ID, collision="overwrite")
 
     loader.update_metadata()
+
+
+def test_rm_ID_keeps_the_other_IDs_in_metadata(tmp_path):
+    loader = LoaderTSdf(path=str(tmp_path), datatype="x")
+    for ID in ("a", "b", "c"):
+        loader.add_data(np.ones((4, 2)), ID=ID, dim_label=np.array(["0", "1"]))
+
+    loader.rm_ID("a")
+
+    assert list(loader.metadata.at["x", "IDs"]) == ["b", "c"]

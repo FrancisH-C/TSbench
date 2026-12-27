@@ -1321,7 +1321,7 @@ class TSloader:
         # update df
         self.df.drop(index=ID, level="ID", inplace=True)
         if rm_from_metadata:
-            self.set_metadata(IDs=np.array(self.df.index.droplevel(1).unique()))
+            self.set_metadata(IDs=np.unique(self.df.index.get_level_values("ID")))
 
     def rm_feature(
         self, feature: Optional[str] = None, rm_from_metadata: bool = True
