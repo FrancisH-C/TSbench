@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
 import numpy as np
 from numpy.random import PCG64, Generator
@@ -32,7 +32,7 @@ class Corr_mat:
         mat: Optional[np.ndarray] = None,
         rg: Optional[Generator] = None,
         dim: Optional[int] = None,
-        method: Optional[Callable[..., np.ndarray]] = None,
+        method: Optional[Union[str, Callable[..., np.ndarray]]] = None,
         **method_args,
     ) -> None:
         """Initialize the correlation matrix.
@@ -50,8 +50,12 @@ class Corr_mat:
             dim (int, optional): The corralation matrix is `dim` by `dim`. If `mat` is
                 defined, it uses it to defined its dimension.
             method ({"uncorrelated", "random", "const", "specific_corr"}, optional):
-                The method to use to generate a random correlation matrix.
-            **method_const: Any constant parameters needed for `method`.
+                The method to use to generate a random correlation matrix, or a
+                function that returns one. Default is "random".
+            **method_args: Arguments for `method`, such as `corr` for "const".
+
+        Examples:
+            >>> Corr_mat(dim=3, method="const", corr=0.5).mat
 
         """
         # initialize
@@ -66,10 +70,11 @@ class Corr_mat:
         self.rg = rg
 
         self.make_corr_mat = self.normalize_correlation_matrix
-        self.set_method(method)
+        self.set_method(method, **method_args)
 
         if mat is None:
-            self.set_mat(**method_args)
+            self.mat = np.eye(self.dim)  # modified by "specific_corr"
+            self.set_mat()
         else:
             self.mat = np.array(mat, dtype=float)
 
@@ -82,15 +87,34 @@ class Corr_mat:
         self.dim = dim
 
     def set_method(
-        self, method: Optional[Callable[..., np.ndarray]] = None, **method_args
+        self,
+        method: Optional[Union[str, Callable[..., np.ndarray]]] = None,
+        **method_args,
     ) -> None:
         """A method takes **method_args and returns a well-define correlation matrix.
 
         Args:
-            method (int): new method to use.
+            method ({"uncorrelated", "random", "const", "specific_corr"}, optional):
+                Name of the method, or a function. Default is "random".
+            **method_args: Arguments for `method`.
+
+        Raises:
+            ValueError: If `method` is an unknown name.
         """
+        methods = {
+            "uncorrelated": self.uncorrelated,
+            "random": self.distribution_method,
+            "const": self.const_method,
+            "specific_corr": self.specific_corr_method,
+        }
         if method is None:
-            method = self.distribution_method
+            method = "random"
+        if isinstance(method, str):
+            if method not in methods:
+                raise ValueError(
+                    f"Unknown method '{method}': choose among {list(methods)}."
+                )
+            method = methods[method]
         self.method = method
         self.method_args = method_args
 
