@@ -57,6 +57,9 @@ Homepage = "https://github.com/FrancisH-C/TSbench"
 [tool.setuptools.packages.find]
 include = ["TSbench*"]
 
+[tool.setuptools.package-data]
+"TSbench.TSmodels.R" = ["*.R"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
