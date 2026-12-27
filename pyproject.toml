@@ -19,15 +19,11 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
 ]
 dependencies = [
-    "tqdm",
     "numpy",
     "pyarrow",
-    "randomgen",
     "pandas",
-    "torch",
     "matplotlib",
     "statsmodels",
-    "scikit-learn",
     "scipy",
     "joblib",
 ]
