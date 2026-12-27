@@ -507,7 +507,10 @@ class Experiment:
 
         For each ID in the output loader, compares the base feature
         (e.g. ``"returns"``) against each forecast feature (e.g.
-        ``"returns_ARMA"``). Results are keyed by ``(ID, model, metric)``.
+        ``"returns_ARMA"``). A forecast feature is named
+        ``f"{feature}_{model}"`` for a model of the forecast stage, so the
+        pairs are found from the models' names: feature and model names may
+        contain ``"_"``. Results are keyed by ``(ID, model, metric)``.
 
         Returns:
             dict: Nested dict ``{ID: {model: {metric_name: value}}}``,
@@ -530,8 +533,16 @@ class Experiment:
             return {}
 
         features = df.columns.tolist() if hasattr(df, "columns") else []
-        base_features = [f for f in features if "_" not in f]
-        forecast_features = [f for f in features if "_" in f]
+        # (forecast feature, base feature, model name) for every forecast
+        model_names = list(dict.fromkeys(str(m) for m in self.forecast.models))
+        pairs = []
+        for ff in features:
+            for model_name in model_names:
+                suffix = "_" + model_name
+                base = ff[: -len(suffix)]
+                if ff.endswith(suffix) and base in features:
+                    pairs.append((ff, base, model_name))
+                    break
 
         for ID in output_loader.get_IDs():
             results[ID] = {}
@@ -539,12 +550,7 @@ class Experiment:
                 id_df = output_loader.get_df(IDs=ID)
             except Exception:
                 continue
-            for ff in forecast_features:
-                parts = ff.split("_", 1)
-                base = parts[0]
-                model_name = parts[1] if len(parts) > 1 else ff
-                if base not in base_features:
-                    continue
+            for ff, base, model_name in pairs:
                 y_true = id_df[base].to_numpy()
                 y_pred = id_df[ff].to_numpy()
                 mask = ~(np.isnan(y_true) | np.isnan(y_pred))

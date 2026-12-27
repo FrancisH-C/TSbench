@@ -831,6 +831,40 @@ class TestExperimentInitialize:
 
 
 # ---------------------------------------------------------------------------
+# Metrics pairing
+# ---------------------------------------------------------------------------
+
+def _benchmark_results(path, feature, name=None):
+    dgp = ARMA(lag=1, rg=Generator(PCG64(1)), feature_label=[feature],
+               name="series")
+    cnst = Constant(rg=Generator(PCG64(2)), feature_label=[feature], name=name)
+    cfg = ExperimentConfig(
+        general=General(data_path=path),
+        generate=Stage(models=[dgp], params={"N": 100}),
+        train=Stage(models=[cnst], input_loaders_params={"end_index": 80}),
+        forecast=Stage(
+            models=[cnst], params={"T": 20},
+            input_loaders_params={"end_index": 80},
+        ),
+        output=Output(metrics=[mae, rmse]),
+    )
+    exp = Experiment(cfg)
+    exp.run()
+    return exp.results
+
+
+def test_metrics_pair_names_with_underscores(tmp_path):
+    """A feature or model name with "_" used to get no metrics at all."""
+    plain = _benchmark_results(str(tmp_path / "plain"), "returns")
+    assert set(plain["series"]["Constant"]) == {"mae", "rmse"}
+
+    underscored = _benchmark_results(
+        str(tmp_path / "underscored"), "log_returns", name="my_constant"
+    )
+    assert underscored["series"]["my_constant"] == plain["series"]["Constant"]
+
+
+# ---------------------------------------------------------------------------
 # compute_metrics direct test
 # ---------------------------------------------------------------------------
 
