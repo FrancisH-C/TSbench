@@ -41,4 +41,5 @@ if __name__ == "__main__":
         setup_R.R_config()
         setup_R.install_R_package()
     else:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "-e", ".[noR]"])
+        extras = ".[test,docs,notebook,keras]"
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "-e", extras])
