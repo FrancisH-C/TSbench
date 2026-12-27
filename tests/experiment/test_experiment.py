@@ -740,27 +740,32 @@ class TestExperimentIDWise:
 
     DATA_PATH = "data/test_experiment_idwise/"
 
-    def test_id_wise_generate(self):
-        """ID-wise generation completes."""
-        feature_label = ["feature"]
-        dim_label = ["first"]
-        cnst = Constant(
-            rg=Generator(PCG64(1234)),
-            dim_label=dim_label,
-            feature_label=feature_label,
+    def test_id_wise_generate(self, tmp_path):
+        """One series per source ID and model, each under its own ID.
+
+        Every series used to be stored under the model's name, each one
+        replacing the previous, and a generated feature named unlike the
+        source's made the second ID fail.
+        """
+        path = str(tmp_path / "data")
+        _write_series(path, {"a": np.zeros(10), "b": np.ones(10)}, feature="feature")
+        cnst = Constant(rg=Generator(PCG64(1)), feature_label=["returns"])
+        arma = ARMA(lag=1, rg=Generator(PCG64(2)), feature_label=["returns"],
+                    name="arma")
+        cfg = ExperimentConfig(
+            general=General(data_path=path),
+            generate=Stage(models=[cnst, arma], params={"N": 20}, id_wise=True),
         )
-        cfg = _make_config(
-            self.DATA_PATH,
-            models_generate=[cnst],
-            models_train=[cnst],
-            models_forecast=[cnst],
-            id_wise=True,
-        )
-        try:
-            exp = Experiment(cfg)
-            exp.run(initialize=True, generate=True, train=True, forecast=True)
-        finally:
-            _cleanup(self.DATA_PATH)
+
+        Experiment(cfg).run()  # id_wise reads the data: no initialization
+
+        loader = LoaderTSdf(datatype="simulated", path=path)
+        generated = ["a_Constant", "a_arma", "b_Constant", "b_arma"]
+        assert sorted(loader.get_IDs().tolist()) == sorted(["a", "b", *generated])
+        for ID in generated:
+            assert len(loader.get_df(IDs=ID)["returns"].dropna()) == 20
+        # the source series are untouched
+        np.testing.assert_array_equal(loader.get_df(IDs="b")["feature"], np.ones(10))
 
 
 def _write_series(path, series, feature):

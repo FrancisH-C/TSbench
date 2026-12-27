@@ -154,16 +154,23 @@ class Experiment:
 
         def run_models(input_loader):
             if generate:
+                # IDs read before generating, so that no model generates from
+                # the series of another
+                source_IDs = input_loader.get_IDs()
                 for model in self.generate.models:
                     if self.generate.id_wise:
-                        for ID in input_loader.get_IDs():
+                        for ID in source_IDs:
                             df = input_loader.get_df(
                                 IDs=ID, **self.generate.input_loaders_params
                             )
-                            model.set_data(df)
+                            # features of the other IDs are all NaN for this one
+                            model.set_data(df.dropna(axis=1, how="all"))
                             model.generate(**self.generate.params)
-                            model.register_data(input_loader)
-                            model.register_data(output_loader)
+                            # one series per source ID, named like the features
+                            # of a forecast: f"{feature}_{model}"
+                            generated_ID = f"{ID}_{model}"
+                            model.register_data(input_loader, ID=generated_ID)
+                            model.register_data(output_loader, ID=generated_ID)
                     else:
                         df = input_loader.get_df(**self.generate.input_loaders_params)
                         model.set_data(df)

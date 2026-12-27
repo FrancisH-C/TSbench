@@ -152,7 +152,9 @@ class Stage:
         params: Keyword args passed to ``model.generate``/``train``/
             ``forecast`` (e.g. ``{"N": 100}`` or ``{"T": 10}``).
         input_loaders_params: Extra kwargs for ``input_loader.get_df``.
-        id_wise: Generate once per ID (generation stage only).
+        id_wise: Generate once per ID of the dataset (generation stage
+            only), from that ID's data. The series is stored under the ID
+            ``f"{ID}_{model}"``.
         rolling: List of :class:`RollingWindow` levels (training stage only).
             **The order of the list is the order of nesting**: the first entry
             is the outermost roll, and each later entry rolls within the test
