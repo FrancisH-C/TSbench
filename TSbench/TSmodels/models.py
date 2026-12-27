@@ -181,6 +181,16 @@ class BaseModel:
         other than LoaderTSdf, it assumes that data represents
         observations of the timeseries.
 
+        Args:
+            data (AnyData, optional): The data. None or empty data removes the
+                model's data.
+            reset_timestamp (bool): For data without timestamps, such as an
+                array, whether they start at 0 (default) or after the last
+                timestamp of the model's data. A DataFrame with timestamps,
+                such as one from a loader, keeps them, so that a forecast
+                continues after them.
+            collision (str): See `TSloader.add_data`.
+
         """
         if data is None or size(data) == 0:
             self.point_process.set_current_timestamp(current_timestamp=0)

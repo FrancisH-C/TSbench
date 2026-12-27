@@ -93,3 +93,28 @@ def test_arma_params_rebuild_the_model():
     rebuilt = ARMA(**model.params())
     np.testing.assert_array_equal(rebuilt.ar, model.ar)
     np.testing.assert_array_equal(rebuilt.ma, model.ma)
+
+
+def _timestamps(model):
+    return model.get_data().index.get_level_values("timestamp").tolist()
+
+
+def test_set_data_keeps_the_timestamps_of_a_dataframe():
+    source = Constant(constant=np.array([1.0]))
+    source.generate(5)
+    df = source.get_data().rename(index=lambda t: t + 100, level="timestamp")
+
+    model = Constant(constant=np.array([2.0]))
+    model.set_data(df, reset_timestamp=True)
+    assert _timestamps(model) == [100, 101, 102, 103, 104]
+    model.forecast(2)
+    assert _timestamps(model) == [105, 106]
+
+
+def test_set_data_resets_the_timestamps_of_an_array():
+    model = Constant(constant=np.array([2.0]))
+    model.set_data(np.ones(3))
+    model.set_data(np.ones(2), reset_timestamp=False)
+    assert _timestamps(model) == [3, 4]
+    model.set_data(np.ones(2))
+    assert _timestamps(model) == [0, 1]
