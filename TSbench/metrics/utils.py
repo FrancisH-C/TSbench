@@ -8,6 +8,9 @@ import numpy as np
 def get_bins(values: np.ndarray, number_of_bins: int) -> np.ndarray:
     """Compute percentile-based bin edges for discretizing continuous values.
 
+    The edges are the percentiles ``100 * k / number_of_bins``, so that every
+    bin holds as many values.
+
     Args:
         values: 1-D array of continuous values.
         number_of_bins: Number of bins (edges returned = ``number_of_bins - 1``).
@@ -16,9 +19,7 @@ def get_bins(values: np.ndarray, number_of_bins: int) -> np.ndarray:
         Array of ``number_of_bins - 1`` strictly increasing bin edges.
 
     """
-    number_of_edges = number_of_bins - 1
-    mult = 100 // number_of_bins
-    percentiles = list(range(mult, mult * number_of_edges + mult, mult))
+    percentiles = np.linspace(0, 100, number_of_bins + 1)[1:-1]
     bins_value = np.percentile(values, percentiles)
     # Ensure unique edges: a duplicate moves just above the edge before it
     for i in range(1, len(bins_value)):

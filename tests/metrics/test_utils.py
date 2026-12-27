@@ -4,9 +4,13 @@ import pytest
 from TSbench.metrics import get_bins
 
 
-def test_get_bins_keeps_distinct_percentiles():
-    values = np.arange(100.0)
-    np.testing.assert_array_equal(get_bins(values, 3), np.percentile(values, [33, 66]))
+@pytest.mark.parametrize("number_of_bins", [3, 4, 40, 150])
+def test_get_bins_gives_evenly_spaced_percentiles(number_of_bins):
+    values = np.arange(1000.0)
+    percentiles = [100 * k / number_of_bins for k in range(1, number_of_bins)]
+    np.testing.assert_allclose(
+        get_bins(values, number_of_bins), np.percentile(values, percentiles)
+    )
 
 
 @pytest.mark.parametrize("value", [-3.0, 0.0, 2.0, 5.0])
