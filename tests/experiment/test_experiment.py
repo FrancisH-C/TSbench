@@ -763,6 +763,73 @@ class TestExperimentIDWise:
             _cleanup(self.DATA_PATH)
 
 
+def _write_series(path, series, feature):
+    """Write a dataset holding one univariate series per ID."""
+    loader = LoaderTSdf(datatype="simulated", path=path)
+    for ID, values in series.items():
+        loader.add_data(values, ID=ID, feature_label=np.array([feature]))
+    loader.write()
+
+
+# ---------------------------------------------------------------------------
+# Initialization
+# ---------------------------------------------------------------------------
+
+class TestExperimentInitialize:
+    """The default initialization deletes the dataset."""
+
+    def _forecast_config(self, path, **config):
+        cnst = Constant(rg=Generator(PCG64(2)), feature_label=["returns"])
+        return ExperimentConfig(
+            general=General(data_path=path),
+            train=Stage(models=[cnst], input_loaders_params={"end_index": 80}),
+            forecast=Stage(
+                models=[cnst], params={"T": 20},
+                input_loaders_params={"end_index": 80},
+            ),
+            output=Output(metrics=[mae]),
+            **config,
+        )
+
+    def test_run_keeps_the_data_it_forecasts(self, tmp_path):
+        """``run()`` used to delete the dataset before reading it."""
+        path = str(tmp_path / "data")
+        values = Generator(PCG64(0)).standard_normal(100)
+        _write_series(path, {"SPY": values}, feature="returns")
+
+        exp = Experiment(self._forecast_config(path))
+        exp.run()
+
+        df = LoaderTSdf(datatype="simulated", path=path).get_df(IDs="SPY")
+        np.testing.assert_array_equal(df["returns"], values)
+        assert "mae" in exp.results["SPY"]["Constant"]
+
+    def test_run_calls_a_given_initialize(self, tmp_path):
+        path = str(tmp_path / "data")
+        _write_series(path, {"SPY": np.zeros(100)}, feature="returns")
+        calls = []
+
+        Experiment(
+            self._forecast_config(path, initialize=lambda: calls.append(1))
+        ).run()
+
+        assert calls == [1]
+
+    def test_run_restarts_the_dataset_it_generates(self, tmp_path):
+        path = str(tmp_path / "data")
+        _write_series(path, {"stale": np.zeros(10)}, feature="returns")
+        cnst = Constant(rg=Generator(PCG64(1)), feature_label=["returns"])
+        cfg = ExperimentConfig(
+            general=General(data_path=path),
+            generate=Stage(models=[cnst], params={"N": 20}),
+        )
+
+        Experiment(cfg).run()
+
+        IDs = LoaderTSdf(datatype="simulated", path=path).get_IDs().tolist()
+        assert IDs == ["Constant"]
+
+
 # ---------------------------------------------------------------------------
 # compute_metrics direct test
 # ---------------------------------------------------------------------------

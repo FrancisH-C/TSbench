@@ -393,9 +393,13 @@ class Experiment:
         """Resolve which stages to run, auto-detecting when no flag is set.
 
         If every flag is ``None``, run all stages that have work configured
-        (init function present, a pre-process transform, configured models,
-        or output). If any flag is explicitly set, the unspecified flags
-        default to ``False``.
+        (a pre-process transform, configured models, or output). The
+        initialization runs if the config gives an ``initialize`` callable,
+        or if the experiment generates its own data (a generate stage with
+        models, not ``id_wise``): the default initialization deletes the
+        dataset, so it never runs on its own over data the experiment reads.
+        If any flag is explicitly set, the unspecified flags default to
+        ``False``.
 
         Returns:
             dict: Mapping stage name to bool.
@@ -413,8 +417,11 @@ class Experiment:
             return {k: bool(v) for k, v in raw.items()}
 
         pre = self.config.pre_process
+        generates_from_scratch = (
+            bool(self.generate.models) and not self.generate.id_wise
+        )
         return {
-            "initialize": self.initialize is not None,
+            "initialize": self.config.initialize is not None or generates_from_scratch,
             "pre_process": pre is not None
             and (pre.process_df is not None or pre.process_split is not None),
             "generate": bool(self.generate.models),
@@ -437,6 +444,11 @@ class Experiment:
         With no arguments, every configured stage runs (auto-detected). Pass
         ``True``/``False`` to any flag to select a subset; the other
         unspecified flags then default to ``False``.
+
+        Without an ``initialize`` callable in the config, the initialization
+        deletes the dataset at ``data_path``. With no arguments, it then runs
+        only if the experiment generates its own data; see
+        ``_resolve_stages``.
 
         Args:
             initialize (bool, optional): Run the initialization function.
