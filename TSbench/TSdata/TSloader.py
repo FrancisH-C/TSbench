@@ -346,34 +346,51 @@ class TSloader:
         self.set_metadata(split_pattern=split_pattern)
 
     def set_metadata(self, **metadata: list | np.ndarray) -> None:
-        """set metadata.
+        """Set entries in the metadata of the current datatype.
+
+        Without the 'overwrite' permission, an entry can only grow: its new
+        value must keep every value it holds, as when adding a datatype or an
+        ID.
 
         Args:
-            **metadata (np.ndarray):
+            **metadata (np.ndarray): The new value of each entry.
 
         Raises:
-            ValueError: If permission is not overwrite.
+            ValueError: If an entry would lose values without the 'overwrite'
+                permission.
 
         """
         for key in metadata:
             entry = np.array(metadata[key], ndmin=1)
-            # if entry.dtype == "<U6":
 
             if key not in self.metadata.columns:
                 self.metadata[key] = pd.Series(
                     data=np.array([], dtype=entry.dtype), dtype=object
                 )
-            elif np.size(self.metadata[key]) > 0 and self.permission != "overwrite":
-                raise ValueError(
-                    f"{key} already exsists in metadata. "
-                    + "To overwite it, you need the overwrite permission."
-                )
+            elif self.permission != "overwrite":
+                current = self._metadata_entry(key)
+                lost = current[~np.isin(current, entry)]
+                if np.size(lost) > 0:
+                    raise ValueError(
+                        f"Setting '{key}' in the metadata of '{self.datatype}' "
+                        + f"would remove {lost.tolist()}: "
+                        + "it needs the 'overwrite' permission."
+                    )
             self.metadata.at[self.datatype, key] = entry
 
             # if ndim and length is 1, pandas reduce it to dim to 0.
             # This brings it back as it is suppose to be: ndim == 1.
             if entry.ndim == 1 and len(entry) == 1:
                 self.metadata = self.metadata.map(lambda arr: np.array(arr, ndmin=1))
+
+    def _metadata_entry(self, key: str) -> np.ndarray:
+        """Return the entry `key` of the current datatype, empty if it has none."""
+        if self.datatype not in self.metadata.index:
+            return np.array([])
+        value = self.metadata.at[self.datatype, key]
+        if value is None or (np.ndim(value) == 0 and pd.isna(value)):
+            return np.array([])
+        return np.array(value, ndmin=1)
 
     def update_metadata(self) -> None:
         """Update metadata using df."""
