@@ -54,7 +54,8 @@ class TSloader:
             subsplit_pattern (np.ndarray, optional): Subset of splits to operate on.
             subsplit_pattern_index (np.ndarray, optional): Indices into split_pattern
                 to use as the subsplit.
-            permission (str): Access level: 'read', 'write', or 'overwrite'.
+            permission (str): 'read', 'write' or 'overwrite' (default): what the
+                loader can change, see `set_permission`.
             autoload (bool): If True, automatically load data on split changes.
 
         Raises:
@@ -125,17 +126,23 @@ class TSloader:
             self._create_path()
 
     def set_permission(self, permission: str = "write") -> None:
-        """Set the current path.
+        """Set the permission, which limits what the loader can change.
+
+        The permission applies to the data and metadata in memory as well as on
+        disk.
 
         Args:
-            permission (str, optional): To choose between {'read', 'write',
-                'overwerite'}, with an increasing level of permission for the loader.
-                The options are :
+            permission (str, optional): By increasing permission:
 
-                - 'read' : Read only the data on disk and change it on memory.
-                - 'write' : Add only new datatype and new ID. Any operation that \
-                   would remove or change data or metadata will raise an error.
-                - 'overwrite' (default) :  Do all operations and write on disk.
+                - 'read' : Write nothing on disk. In memory, add datatypes and
+                  IDs, but neither change nor remove data or metadata.
+                - 'write' : Also write on disk: data, metadata, a new path or a
+                  copy of the dataset.
+                - 'overwrite' : Do every operation, such as changing or removing
+                  data and metadata, in memory or on disk.
+
+        Raises:
+            ValueError: If `permission` is none of them.
 
         """
         if permission not in ["read", "write", "overwrite"]:
@@ -1421,14 +1428,15 @@ class LoaderTSdf(TSloader):
         subsplit_pattern_index (np.narray , optional): The indices to
             use as subsplit_pattern. Default is to use all the indices
             from the split.
-        permission (str): To choose between {'read', 'write', 'overwerite'},
-            with an increasing level of permission for the loader. The options are :
+        permission (str): What the loader can change, in memory as on disk.
+            By increasing permission, default is 'overwrite':
 
-            Permission is seen as permission for operations on disk.
-            - 'read' : Read only the data on disk and change it on memory.
-            - 'write' : Add only new datatype and new ID. Any operation that \
-               would remove or change data or metadata will raise an error.
-            - 'overwrite' (default) :  Do all operations and write on disk.
+            - 'read' : Write nothing on disk. In memory, add datatypes and IDs,
+              but neither change nor remove data or metadata.
+            - 'write' : Also write on disk: data, metadata, a new path or a copy
+              of the dataset.
+            - 'overwrite' : Do every operation, such as changing or removing data
+              and metadata, in memory or on disk.
 
     """
 
