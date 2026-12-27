@@ -70,7 +70,29 @@ def merge_dataset(
 
 
 class InitializeCSV:
-    """Dataset initial format from CSV format."""
+    """Dataset initial format from CSV format.
+
+    Each CSV file of `original_path` becomes the split that `split_from_filename`
+    gives it, written as Parquet in `processed_path`. Files that share a split are
+    combined.
+
+    Examples:
+        From daily prices with a 'Date' column, in 'SPY-2023.csv', 'SPY-2024.csv',
+        etc., one split per year::
+
+            def process_df(df):
+                df["ID"] = "SPY"
+                return df.rename(columns={"Date": "timestamp"})
+
+            InitializeCSV(
+                datatype="stock",
+                original_path="data/SPY/original/",
+                processed_path="data/SPY/input/",
+                process_df=process_df,
+                split_from_filename=lambda filename: filename[4:8],
+            ).initialize()
+
+    """
 
     def __init__(
         self,
