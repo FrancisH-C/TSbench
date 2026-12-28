@@ -193,6 +193,38 @@ def test_read_permission_without_metadata(tmp_path, in_memory):
     assert list(loader.get_split_pattern()) == ["1"]
 
 
+@pytest.mark.parametrize("permission", ["read", "write"])
+@pytest.mark.parametrize(
+    "rm_args",
+    [
+        {},
+        {"rm_from_memory": False},
+        {"rm_from_memory": False, "rm_from_metadata": False},
+    ],
+)
+def test_rm_datatype_needs_overwrite(tmp_path, permission, rm_args):
+    _dataset(str(tmp_path))
+    loader = LoaderTSdf(path=str(tmp_path), datatype="x", permission=permission)
+
+    with pytest.raises(ValueError, match="'overwrite'"):
+        loader.rm_datatype(**rm_args)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["metadata.pqt", "x-1.pqt"]
+    assert list(loader.metadata.index) == ["x"]
+    assert list(loader.get_IDs()) == ["a"]
+
+
+def test_rm_datatype_from_disk_and_metadata_only(tmp_path):
+    _dataset(str(tmp_path))
+    loader = LoaderTSdf(path=str(tmp_path), datatype="x", permission="overwrite")
+
+    loader.rm_datatype(rm_from_memory=False)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["metadata.pqt"]
+    assert "x" not in loader.metadata.index
+    assert list(loader.get_IDs()) == ["a"]  # still in memory
+
+
 def test_dataset_operations():
     path = "data/test_dataset_operations/"
     copy_path = "data/test_dataset_operations/copy/"

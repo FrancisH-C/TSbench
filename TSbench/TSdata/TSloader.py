@@ -1128,21 +1128,25 @@ class TSloader:
     ) -> None:
         """Remove datatatype's data.
 
+        Needs the 'overwrite' permission, whatever it removes.
+
         Args:
+            rm_from_memory (bool, optional): If the data in memory should be
+                removed. Default is True.
             rm_from_metadata (bool, optional): If the datatype should also be removed
-                from metadata. Default is True.
+                from metadata, in memory. Default is True.
+            rm_from_dataset (bool, optional): If the file of the current split should
+                be removed from disk. Default is True.
 
         Raises:
-            ValueError: If permission is not overwrite or `self.path` is equal to
-                `new_path`.
+            ValueError: If permission is not 'overwrite', or if removing from memory
+                a datatype without data.
 
         """
+        if self.permission != "overwrite":
+            raise ValueError("To remove a datatype, you need 'overwrite' permission")
         if rm_from_memory:
-            if self.permission != "overwrite":
-                raise ValueError(
-                    "To remove a datatype, you need 'overwrite' permission"
-                )
-            elif self.df.empty:
+            if self.df.empty:
                 raise ValueError("Trying to remove nonexistent datatype.")
             self.df = pd.DataFrame(
                 index=pd.MultiIndex.from_arrays(
