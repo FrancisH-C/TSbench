@@ -1460,16 +1460,6 @@ class LoaderTSdf(TSloader):
 
     """
 
-    def __init__(self, **TSloader_args) -> None:
-        """Initialize LoaderTSdf.
-
-        Args:
-            **TSloader_args: Keyword arguments forwarded to ``TSloader.__init__``.
-
-        """
-        # Permissions
-        super().__init__(**TSloader_args)
-
     def set_path(self, path: Optional[str], ensure_path: bool = True) -> None:
         """Set the current path.
 
