@@ -54,7 +54,8 @@ class TSloader:
             subsplit_pattern (np.ndarray, optional): Subset of splits to operate on.
             subsplit_pattern_index (np.ndarray, optional): Indices into split_pattern
                 to use as the subsplit.
-            permission (str): Access level: 'read', 'write', or 'overwrite'.
+            permission (str): 'read', 'write' or 'overwrite' (default): what the
+                loader can change, see `set_permission`.
             autoload (bool): If True, automatically load data on split changes.
 
         Raises:
@@ -125,17 +126,23 @@ class TSloader:
             self._create_path()
 
     def set_permission(self, permission: str = "write") -> None:
-        """Set the current path.
+        """Set the permission, which limits what the loader can change.
+
+        The permission applies to the data and metadata in memory as well as on
+        disk.
 
         Args:
-            permission (str, optional): To choose between {'read', 'write',
-                'overwerite'}, with an increasing level of permission for the loader.
-                The options are :
+            permission (str, optional): By increasing permission:
 
-                - 'read' : Read only the data on disk and change it on memory.
-                - 'write' : Add only new datatype and new ID. Any operation that \
-                   would remove or change data or metadata will raise an error.
-                - 'overwrite' (default) :  Do all operations and write on disk.
+                - 'read' : Write nothing on disk. In memory, add datatypes and
+                  IDs, but neither change nor remove data or metadata.
+                - 'write' : Also write on disk: data, metadata, a new path or a
+                  copy of the dataset.
+                - 'overwrite' : Do every operation, such as changing or removing
+                  data and metadata, in memory or on disk.
+
+        Raises:
+            ValueError: If `permission` is none of them.
 
         """
         if permission not in ["read", "write", "overwrite"]:
@@ -346,34 +353,51 @@ class TSloader:
         self.set_metadata(split_pattern=split_pattern)
 
     def set_metadata(self, **metadata: list | np.ndarray) -> None:
-        """set metadata.
+        """Set entries in the metadata of the current datatype.
+
+        Without the 'overwrite' permission, an entry can only grow: its new
+        value must keep every value it holds, as when adding a datatype or an
+        ID.
 
         Args:
-            **metadata (np.ndarray):
+            **metadata (np.ndarray): The new value of each entry.
 
         Raises:
-            ValueError: If permission is not overwrite.
+            ValueError: If an entry would lose values without the 'overwrite'
+                permission.
 
         """
         for key in metadata:
             entry = np.array(metadata[key], ndmin=1)
-            # if entry.dtype == "<U6":
 
             if key not in self.metadata.columns:
                 self.metadata[key] = pd.Series(
                     data=np.array([], dtype=entry.dtype), dtype=object
                 )
-            elif np.size(self.metadata[key]) > 0 and self.permission != "overwrite":
-                raise ValueError(
-                    f"{key} already exsists in metadata. "
-                    + "To overwite it, you need the overwrite permission."
-                )
+            elif self.permission != "overwrite":
+                current = self._metadata_entry(key)
+                lost = current[~np.isin(current, entry)]
+                if np.size(lost) > 0:
+                    raise ValueError(
+                        f"Setting '{key}' in the metadata of '{self.datatype}' "
+                        + f"would remove {lost.tolist()}: "
+                        + "it needs the 'overwrite' permission."
+                    )
             self.metadata.at[self.datatype, key] = entry
 
             # if ndim and length is 1, pandas reduce it to dim to 0.
             # This brings it back as it is suppose to be: ndim == 1.
             if entry.ndim == 1 and len(entry) == 1:
                 self.metadata = self.metadata.map(lambda arr: np.array(arr, ndmin=1))
+
+    def _metadata_entry(self, key: str) -> np.ndarray:
+        """Return the entry `key` of the current datatype, empty if it has none."""
+        if self.datatype not in self.metadata.index:
+            return np.array([])
+        value = self.metadata.at[self.datatype, key]
+        if value is None or (np.ndim(value) == 0 and pd.isna(value)):
+            return np.array([])
+        return np.array(value, ndmin=1)
 
     def update_metadata(self) -> None:
         """Update metadata using df."""
@@ -1404,14 +1428,15 @@ class LoaderTSdf(TSloader):
         subsplit_pattern_index (np.narray , optional): The indices to
             use as subsplit_pattern. Default is to use all the indices
             from the split.
-        permission (str): To choose between {'read', 'write', 'overwerite'},
-            with an increasing level of permission for the loader. The options are :
+        permission (str): What the loader can change, in memory as on disk.
+            By increasing permission, default is 'overwrite':
 
-            Permission is seen as permission for operations on disk.
-            - 'read' : Read only the data on disk and change it on memory.
-            - 'write' : Add only new datatype and new ID. Any operation that \
-               would remove or change data or metadata will raise an error.
-            - 'overwrite' (default) :  Do all operations and write on disk.
+            - 'read' : Write nothing on disk. In memory, add datatypes and IDs,
+              but neither change nor remove data or metadata.
+            - 'write' : Also write on disk: data, metadata, a new path or a copy
+              of the dataset.
+            - 'overwrite' : Do every operation, such as changing or removing data
+              and metadata, in memory or on disk.
 
     """
 

@@ -133,6 +133,66 @@ def test_permission():
         loader.add_feature(df.copy(), ID=ID, feature=feature)
 
 
+def _dataset(path):
+    """A dataset with the ID "a" in the datatype "x"."""
+    loader = LoaderTSdf(path=path, datatype="x")
+    loader.add_data(np.arange(3.0), ID="a")
+    loader.write()
+
+
+def test_write_permission_adds_datatypes_and_IDs(tmp_path):
+    fresh, data = str(tmp_path / "fresh"), str(tmp_path / "data")
+    _dataset(data)
+    for path, datatype, ID in [(fresh, "x", "a"), (data, "x", "b"), (data, "y", "a")]:
+        loader = LoaderTSdf(path=path, datatype=datatype, permission="write")
+        loader.add_data(np.arange(3.0), ID=ID)
+        loader.write()
+
+    assert list(LoaderTSdf(path=fresh, datatype="x").get_IDs()) == ["a"]
+    reloaded = LoaderTSdf(path=data, datatype="x")
+    assert list(reloaded.metadata.at["x", "IDs"]) == ["a", "b"]
+    assert list(reloaded.list_datatypes()) == ["x", "y"]
+
+
+def test_write_permission_refuses_to_remove_metadata(tmp_path):
+    _dataset(str(tmp_path))
+    loader = LoaderTSdf(path=str(tmp_path), datatype="x", permission="write")
+
+    with pytest.raises(ValueError, match="would remove \\['a'\\].*'overwrite'"):
+        loader.set_metadata(IDs=["b"])
+    with pytest.raises(ValueError, match="'overwrite'"):
+        loader.set_metadata(split_pattern=["2"])
+    loader.set_metadata(IDs=["a", "b"])  # keeps "a"
+
+    loader.set_permission("overwrite")
+    loader.set_metadata(IDs=["b"])
+    assert list(loader.metadata.at["x", "IDs"]) == ["b"]
+
+
+def test_read_permission_changes_metadata_in_memory_only(tmp_path):
+    _dataset(str(tmp_path))
+    loader = LoaderTSdf(path=str(tmp_path), datatype="x", permission="read")
+    loader.add_data(np.arange(3.0), ID="b")
+    LoaderTSdf(path=str(tmp_path), datatype="y", permission="read")
+
+    assert list(loader.metadata.at["x", "IDs"]) == ["a", "b"]
+    with pytest.raises(ValueError, match="'read'"):
+        loader.write()
+    reloaded = LoaderTSdf(path=str(tmp_path), datatype="x")
+    assert list(reloaded.metadata.at["x", "IDs"]) == ["a"]
+    assert list(reloaded.list_datatypes()) == ["x"]
+
+
+@pytest.mark.parametrize("in_memory", [False, True])
+def test_read_permission_without_metadata(tmp_path, in_memory):
+    loader = LoaderTSdf(
+        path=None if in_memory else str(tmp_path), datatype="x", permission="read"
+    )
+
+    assert loader.df.empty
+    assert list(loader.get_split_pattern()) == ["1"]
+
+
 def test_dataset_operations():
     path = "data/test_dataset_operations/"
     copy_path = "data/test_dataset_operations/copy/"

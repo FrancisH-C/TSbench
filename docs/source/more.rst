@@ -5,13 +5,16 @@ Permission
 ----------
 
 Permission can help avoid unwanted alteration of data, but limits
-considerably the number of available methods. With an increasing level
-of permission for the loader, the options are :
+considerably the number of available methods. It applies to the data and
+metadata in memory as well as on disk. With an increasing level of
+permission for the loader, the options are :
 
--  'read' : Read only the data on disk and change it on memory.
--  'write' : Add only new datatype and new ID. Any operation that would
-   remove or change data or metadata will raise an error.
--  'overwrite' (default) : Do all operations and write on disk.
+-  'read' : Write nothing on disk. In memory, add datatypes and IDs, but
+   neither change nor remove data or metadata.
+-  'write' : Also write on disk: data, metadata, a new path or a copy of
+   the dataset.
+-  'overwrite' (default) : Do every operation, such as changing or
+   removing data and metadata, in memory or on disk.
 
 Performance
 -----------
