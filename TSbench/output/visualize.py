@@ -1,10 +1,16 @@
-import matplotlib.pyplot as plt
-import ipywidgets as widgets
-
 from typing import Optional
+
+import matplotlib.pyplot as plt
 
 
 def visualize_loader(loader):
+    try:
+        import ipywidgets as widgets
+    except ImportError as error:
+        raise ImportError(
+            "visualize_loader needs ipywidgets, from the 'notebook' extra of TSbench."
+        ) from error
+
     df = None
 
     def interactive_select(

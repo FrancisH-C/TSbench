@@ -30,10 +30,11 @@ python -m pip install .
 Install from the package root. The bracketed extras are optional and can be combined (e.g. `.[test,docs]`):
 
 ```shell
-python -m pip install .[test]    # + test suite dependencies (pytest)
-python -m pip install .[docs]    # + Sphinx documentation toolchain
-python -m pip install .[all]     # everything (test + docs + R)
-python -m pip install -e .[all]  # editable install for development
+python -m pip install .[test]     # + test suite dependencies (pytest)
+python -m pip install .[docs]     # + Sphinx documentation toolchain
+python -m pip install .[notebook] # + ipywidgets, for the notebooks and visualize_loader
+python -m pip install .[all]      # everything (test + docs + notebook + R + keras)
+python -m pip install -e .[all]   # editable install for development
 ```
 
 For virtual environment setup (including Windows/conda and a Jupyter kernel), see the [installation guide](https://francish-c.github.io/TSbench/installation.html).
@@ -82,7 +83,7 @@ TSbench can use R models (rGARCH, which trains and forecasts GARCH with the R pa
 The quick path on Linux, once a recent R is installed:
 
 ```shell
-R -e 'install.packages(c("jsonlite","rugarch","rmgarch","MTS"), repos="https://cloud.r-project.org")'
+R -e 'install.packages(c("jsonlite","rugarch"), repos="https://cloud.r-project.org")'
 python -m pip install .[R]
 ```
 
