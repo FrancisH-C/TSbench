@@ -152,7 +152,9 @@ class Stage:
         params: Keyword args passed to ``model.generate``/``train``/
             ``forecast`` (e.g. ``{"N": 100}`` or ``{"T": 10}``).
         input_loaders_params: Extra kwargs for ``input_loader.get_df``.
-        id_wise: Generate once per ID (generation stage only).
+        id_wise: Generate once per ID of the dataset (generation stage
+            only), from that ID's data. The series is stored under the ID
+            ``f"{ID}_{model}"``.
         rolling: List of :class:`RollingWindow` levels (training stage only).
             **The order of the list is the order of nesting**: the first entry
             is the outermost roll, and each later entry rolls within the test
@@ -239,8 +241,10 @@ class ExperimentConfig:
         forecast: Forecasting stage.
         output: Output stage (metrics, advanced transforms).
         initialize: Zero-arg callable that prepares the dataset. When
-            ``None`` (default) a function that restarts an empty dataset
-            at the configured path is used.
+            ``None`` (default) a function that deletes the dataset at the
+            configured path and restarts it empty is used; ``run()`` without
+            arguments then calls it only if the experiment generates its own
+            data (a ``generate`` stage with models, not ``id_wise``).
         pre_process: Advanced pre-processing stage (``None`` = default).
         run_process: Advanced run-process stage (``None`` = default).
 

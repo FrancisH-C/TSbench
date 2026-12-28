@@ -103,3 +103,16 @@ def test_forecast_honors_T(monkeypatch):
     # Exactly T forecasts, stamped on the held-out horizon (after the input).
     assert len(out) == 5
     assert np.isfinite(out.to_numpy()).all()
+
+
+def test_forecast_starts_after_the_last_observation(monkeypatch):
+    """The first forecast uses the latest observation, and each one the previous."""
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    model = _TinyMLP(
+        window=3, device="cpu", rg=Generator(PCG64(0)), feature_label=["value"]
+    )
+    # next value = last value of the window + 1
+    model.model.set_weights([np.array([[0.0], [0.0], [1.0]]), np.array([1.0])])
+    model.set_data(data=np.arange(10, dtype=float).reshape(-1, 1))
+    out = model.forecast(T=5)
+    np.testing.assert_allclose(out.to_numpy().ravel(), [10, 11, 12, 13, 14])

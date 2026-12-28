@@ -23,7 +23,7 @@ from TSbench.experiment import (
 )
 from TSbench.metrics import mae, rmse
 from TSbench.TSdata.TSloader import LoaderTSdf
-from TSbench.TSmodels import Constant, ARMA, VEC_SPD_GARCH
+from TSbench.TSmodels import ARMA, GARCH, Constant, VEC_SPD_GARCH
 
 
 # ---------------------------------------------------------------------------
@@ -740,27 +740,158 @@ class TestExperimentIDWise:
 
     DATA_PATH = "data/test_experiment_idwise/"
 
-    def test_id_wise_generate(self):
-        """ID-wise generation completes."""
-        feature_label = ["feature"]
-        dim_label = ["first"]
-        cnst = Constant(
-            rg=Generator(PCG64(1234)),
-            dim_label=dim_label,
-            feature_label=feature_label,
+    def test_id_wise_generate(self, tmp_path):
+        """One series per source ID and model, each under its own ID.
+
+        Every series used to be stored under the model's name, each one
+        replacing the previous, and a generated feature named unlike the
+        source's made the second ID fail.
+        """
+        path = str(tmp_path / "data")
+        _write_series(path, {"a": np.zeros(10), "b": np.ones(10)}, feature="feature")
+        cnst = Constant(rg=Generator(PCG64(1)), feature_label=["returns"])
+        arma = ARMA(lag=1, rg=Generator(PCG64(2)), feature_label=["returns"],
+                    name="arma")
+        cfg = ExperimentConfig(
+            general=General(data_path=path),
+            generate=Stage(models=[cnst, arma], params={"N": 20}, id_wise=True),
         )
-        cfg = _make_config(
-            self.DATA_PATH,
-            models_generate=[cnst],
-            models_train=[cnst],
-            models_forecast=[cnst],
-            id_wise=True,
+
+        Experiment(cfg).run()  # id_wise reads the data: no initialization
+
+        loader = LoaderTSdf(datatype="simulated", path=path)
+        generated = ["a_Constant", "a_arma", "b_Constant", "b_arma"]
+        assert sorted(loader.get_IDs().tolist()) == sorted(["a", "b", *generated])
+        for ID in generated:
+            assert len(loader.get_df(IDs=ID)["returns"].dropna()) == 20
+        # the source series are untouched
+        np.testing.assert_array_equal(loader.get_df(IDs="b")["feature"], np.ones(10))
+
+
+def _write_series(path, series, feature):
+    """Write a dataset holding one univariate series per ID."""
+    loader = LoaderTSdf(datatype="simulated", path=path)
+    for ID, values in series.items():
+        loader.add_data(values, ID=ID, feature_label=np.array([feature]))
+    loader.write()
+
+
+@pytest.mark.parametrize("garch_first", [True, False])
+def test_generate_models_with_different_features(tmp_path, garch_first):
+    """Each model used to receive the series of the models before it, and
+    failed when they had another number of features."""
+    path = str(tmp_path / "data")
+    garch = GARCH(lag=1, rg=Generator(PCG64(1)), name="garch")  # returns, vol
+    arma = ARMA(lag=1, rg=Generator(PCG64(2)), name="arma")  # returns
+    models = [garch, arma] if garch_first else [arma, garch]
+    cfg = ExperimentConfig(
+        general=General(data_path=path),
+        generate=Stage(models=models, params={"N": 20}),
+    )
+
+    Experiment(cfg).run()
+
+    loader = LoaderTSdf(datatype="simulated", path=path)
+    assert sorted(loader.get_IDs().tolist()) == ["arma", "garch"]
+    assert loader.get_df(IDs="garch")[["returns", "vol"]].notna().all().all()
+    assert loader.get_df(IDs="arma")["returns"].notna().sum() == 20
+    np.testing.assert_allclose(
+        loader.get_df(IDs="garch")["returns"],
+        GARCH(lag=1, rg=Generator(PCG64(1))).generate(20)["returns"],
+    )
+
+
+# ---------------------------------------------------------------------------
+# Initialization
+# ---------------------------------------------------------------------------
+
+class TestExperimentInitialize:
+    """The default initialization deletes the dataset."""
+
+    def _forecast_config(self, path, **config):
+        cnst = Constant(rg=Generator(PCG64(2)), feature_label=["returns"])
+        return ExperimentConfig(
+            general=General(data_path=path),
+            train=Stage(models=[cnst], input_loaders_params={"end_index": 80}),
+            forecast=Stage(
+                models=[cnst], params={"T": 20},
+                input_loaders_params={"end_index": 80},
+            ),
+            output=Output(metrics=[mae]),
+            **config,
         )
-        try:
-            exp = Experiment(cfg)
-            exp.run(initialize=True, generate=True, train=True, forecast=True)
-        finally:
-            _cleanup(self.DATA_PATH)
+
+    def test_run_keeps_the_data_it_forecasts(self, tmp_path):
+        """``run()`` used to delete the dataset before reading it."""
+        path = str(tmp_path / "data")
+        values = Generator(PCG64(0)).standard_normal(100)
+        _write_series(path, {"SPY": values}, feature="returns")
+
+        exp = Experiment(self._forecast_config(path))
+        exp.run()
+
+        df = LoaderTSdf(datatype="simulated", path=path).get_df(IDs="SPY")
+        np.testing.assert_array_equal(df["returns"], values)
+        assert "mae" in exp.results["SPY"]["Constant"]
+
+    def test_run_calls_a_given_initialize(self, tmp_path):
+        path = str(tmp_path / "data")
+        _write_series(path, {"SPY": np.zeros(100)}, feature="returns")
+        calls = []
+
+        Experiment(
+            self._forecast_config(path, initialize=lambda: calls.append(1))
+        ).run()
+
+        assert calls == [1]
+
+    def test_run_restarts_the_dataset_it_generates(self, tmp_path):
+        path = str(tmp_path / "data")
+        _write_series(path, {"stale": np.zeros(10)}, feature="returns")
+        cnst = Constant(rg=Generator(PCG64(1)), feature_label=["returns"])
+        cfg = ExperimentConfig(
+            general=General(data_path=path),
+            generate=Stage(models=[cnst], params={"N": 20}),
+        )
+
+        Experiment(cfg).run()
+
+        IDs = LoaderTSdf(datatype="simulated", path=path).get_IDs().tolist()
+        assert IDs == ["Constant"]
+
+
+# ---------------------------------------------------------------------------
+# Metrics pairing
+# ---------------------------------------------------------------------------
+
+def _benchmark_results(path, feature, name=None):
+    dgp = ARMA(lag=1, rg=Generator(PCG64(1)), feature_label=[feature],
+               name="series")
+    cnst = Constant(rg=Generator(PCG64(2)), feature_label=[feature], name=name)
+    cfg = ExperimentConfig(
+        general=General(data_path=path),
+        generate=Stage(models=[dgp], params={"N": 100}),
+        train=Stage(models=[cnst], input_loaders_params={"end_index": 80}),
+        forecast=Stage(
+            models=[cnst], params={"T": 20},
+            input_loaders_params={"end_index": 80},
+        ),
+        output=Output(metrics=[mae, rmse]),
+    )
+    exp = Experiment(cfg)
+    exp.run()
+    return exp.results
+
+
+def test_metrics_pair_names_with_underscores(tmp_path):
+    """A feature or model name with "_" used to get no metrics at all."""
+    plain = _benchmark_results(str(tmp_path / "plain"), "returns")
+    assert set(plain["series"]["Constant"]) == {"mae", "rmse"}
+
+    underscored = _benchmark_results(
+        str(tmp_path / "underscored"), "log_returns", name="my_constant"
+    )
+    assert underscored["series"]["my_constant"] == plain["series"]["Constant"]
 
 
 # ---------------------------------------------------------------------------

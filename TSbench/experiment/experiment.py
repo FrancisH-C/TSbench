@@ -154,19 +154,30 @@ class Experiment:
 
         def run_models(input_loader):
             if generate:
+                # The dataset is read before generating, so that no model
+                # generates from the series of another, which can hold other
+                # features.
+                source_IDs = input_loader.get_IDs()
+                if not self.generate.id_wise:
+                    source_df = input_loader.get_df(
+                        **self.generate.input_loaders_params
+                    )
                 for model in self.generate.models:
                     if self.generate.id_wise:
-                        for ID in input_loader.get_IDs():
+                        for ID in source_IDs:
                             df = input_loader.get_df(
                                 IDs=ID, **self.generate.input_loaders_params
                             )
-                            model.set_data(df)
+                            # features of the other IDs are all NaN for this one
+                            model.set_data(df.dropna(axis=1, how="all"))
                             model.generate(**self.generate.params)
-                            model.register_data(input_loader)
-                            model.register_data(output_loader)
+                            # one series per source ID, named like the features
+                            # of a forecast: f"{feature}_{model}"
+                            generated_ID = f"{ID}_{model}"
+                            model.register_data(input_loader, ID=generated_ID)
+                            model.register_data(output_loader, ID=generated_ID)
                     else:
-                        df = input_loader.get_df(**self.generate.input_loaders_params)
-                        model.set_data(df)
+                        model.set_data(source_df)
                         model.generate(**self.generate.params)
                         model.register_data(input_loader)
                         model.register_data(output_loader)
@@ -393,9 +404,13 @@ class Experiment:
         """Resolve which stages to run, auto-detecting when no flag is set.
 
         If every flag is ``None``, run all stages that have work configured
-        (init function present, a pre-process transform, configured models,
-        or output). If any flag is explicitly set, the unspecified flags
-        default to ``False``.
+        (a pre-process transform, configured models, or output). The
+        initialization runs if the config gives an ``initialize`` callable,
+        or if the experiment generates its own data (a generate stage with
+        models, not ``id_wise``): the default initialization deletes the
+        dataset, so it never runs on its own over data the experiment reads.
+        If any flag is explicitly set, the unspecified flags default to
+        ``False``.
 
         Returns:
             dict: Mapping stage name to bool.
@@ -413,8 +428,11 @@ class Experiment:
             return {k: bool(v) for k, v in raw.items()}
 
         pre = self.config.pre_process
+        generates_from_scratch = (
+            bool(self.generate.models) and not self.generate.id_wise
+        )
         return {
-            "initialize": self.initialize is not None,
+            "initialize": self.config.initialize is not None or generates_from_scratch,
             "pre_process": pre is not None
             and (pre.process_df is not None or pre.process_split is not None),
             "generate": bool(self.generate.models),
@@ -437,6 +455,11 @@ class Experiment:
         With no arguments, every configured stage runs (auto-detected). Pass
         ``True``/``False`` to any flag to select a subset; the other
         unspecified flags then default to ``False``.
+
+        Without an ``initialize`` callable in the config, the initialization
+        deletes the dataset at ``data_path``. With no arguments, it then runs
+        only if the experiment generates its own data; see
+        ``_resolve_stages``.
 
         Args:
             initialize (bool, optional): Run the initialization function.
@@ -495,7 +518,10 @@ class Experiment:
 
         For each ID in the output loader, compares the base feature
         (e.g. ``"returns"``) against each forecast feature (e.g.
-        ``"returns_ARMA"``). Results are keyed by ``(ID, model, metric)``.
+        ``"returns_ARMA"``). A forecast feature is named
+        ``f"{feature}_{model}"`` for a model of the forecast stage, so the
+        pairs are found from the models' names: feature and model names may
+        contain ``"_"``. Results are keyed by ``(ID, model, metric)``.
 
         Returns:
             dict: Nested dict ``{ID: {model: {metric_name: value}}}``,
@@ -518,8 +544,16 @@ class Experiment:
             return {}
 
         features = df.columns.tolist() if hasattr(df, "columns") else []
-        base_features = [f for f in features if "_" not in f]
-        forecast_features = [f for f in features if "_" in f]
+        # (forecast feature, base feature, model name) for every forecast
+        model_names = list(dict.fromkeys(str(m) for m in self.forecast.models))
+        pairs = []
+        for ff in features:
+            for model_name in model_names:
+                suffix = "_" + model_name
+                base = ff[: -len(suffix)]
+                if ff.endswith(suffix) and base in features:
+                    pairs.append((ff, base, model_name))
+                    break
 
         for ID in output_loader.get_IDs():
             results[ID] = {}
@@ -527,12 +561,7 @@ class Experiment:
                 id_df = output_loader.get_df(IDs=ID)
             except Exception:
                 continue
-            for ff in forecast_features:
-                parts = ff.split("_", 1)
-                base = parts[0]
-                model_name = parts[1] if len(parts) > 1 else ff
-                if base not in base_features:
-                    continue
+            for ff, base, model_name in pairs:
                 y_true = id_df[base].to_numpy()
                 y_pred = id_df[ff].to_numpy()
                 mask = ~(np.isnan(y_true) | np.isnan(y_pred))

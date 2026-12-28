@@ -40,8 +40,8 @@ def main() -> None:
     dgp = TSmodels.ARMA(
         p=2,
         q=1,
-        ar=np.array([0.75, -0.25]),
-        ma=np.array([0.3]),
+        ar=np.array([1.0, -0.75, 0.25]),  # x[t] = 0.75 x[t-1] - 0.25 x[t-2] + ...
+        ma=np.array([1.0, 0.3]),
         variance=0.5,
         rg=Generator(PCG64(7)),
         dim_label=["y"],
