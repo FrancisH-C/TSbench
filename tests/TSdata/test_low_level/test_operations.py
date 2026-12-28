@@ -100,3 +100,84 @@ def test_merge_dataset_copies_every_loader(tmp_path):
     for name in ("A", "B", "C"):
         reloaded = LoaderTSdf(path=merge_path, datatype=name)
         assert list(reloaded.get_IDs()) == ["id" + name]
+
+
+def _write_prices(path, filename, dates, close):
+    os.makedirs(path, exist_ok=True)
+    pd.DataFrame({"Date": dates, "Close": close}).to_csv(
+        os.path.join(path, filename), index=False
+    )
+
+
+def _process_prices(df):
+    df["ID"] = "SPY"
+    return df.rename(columns={"Date": "timestamp"})
+
+
+def test_initialize_csv_writes_a_split_per_file(tmp_path):
+    original_path = str(tmp_path / "original")
+    processed_path = str(tmp_path / "input")
+    _write_prices(original_path, "SPY-2023.csv", ["2023-01-03", "2023-01-04"], [1, 2])
+    _write_prices(original_path, "SPY-2024.csv", ["2024-01-02", "2024-01-03"], [3, 4])
+
+    DatasetOperations.InitializeCSV(
+        datatype="stock",
+        original_path=original_path,
+        processed_path=processed_path,
+        process_df=_process_prices,
+        split_from_filename=lambda filename: filename[4:8],
+    ).initialize()
+
+    assert sorted(os.listdir(processed_path)) == [
+        "metadata.pqt",
+        "stock-2023.pqt",
+        "stock-2024.pqt",
+    ]
+    loader = LoaderTSdf(path=processed_path, datatype="stock", permission="read")
+    assert list(loader.metadata.at["stock", "IDs"]) == ["SPY"]
+    assert list(loader.metadata.at["stock", "features"]) == ["Close"]
+    assert list(loader.metadata.at["stock", "split_pattern"]) == ["2023", "2024"]
+    loader.set_current_split("2024")
+    df = loader.load()
+    assert list(df.index.get_level_values("timestamp")) == ["2024-01-02", "2024-01-03"]
+    assert list(df["Close"]) == [3, 4]
+
+
+def test_initialize_csv_combines_files_of_a_split(tmp_path):
+    original_path = str(tmp_path / "original")
+    processed_path = str(tmp_path / "input")
+    _write_prices(original_path, "SPY-2023.csv", ["2023-01-03", "2023-01-04"], [1, 2])
+    _write_prices(original_path, "SPY-2024.csv", ["2024-01-02", "2024-01-03"], [3, 4])
+
+    DatasetOperations.InitializeCSV(
+        datatype="stock",
+        original_path=original_path,
+        processed_path=processed_path,
+        process_df=_process_prices,
+        split_from_filename=lambda _filename: "1",
+    ).initialize()
+
+    assert sorted(os.listdir(processed_path)) == ["metadata.pqt", "stock-1.pqt"]
+    df = LoaderTSdf(path=processed_path, datatype="stock").load().sort_index()
+    assert list(df["Close"]) == [1, 2, 3, 4]
+
+
+def test_initialize_csv_test_mode_writes_nothing(tmp_path, capsys):
+    original_path = str(tmp_path / "original")
+    processed_path = str(tmp_path / "input")
+    _write_prices(original_path, "SPY-2024.csv", ["2024-01-02", "2024-01-03"], [3, 4])
+    _write_prices(original_path, "SPY-2023.csv", ["2023-01-03", "2023-01-04"], [1, 2])
+
+    DatasetOperations.InitializeCSV(
+        datatype="stock",
+        original_path=original_path,
+        processed_path=processed_path,
+        process_df=_process_prices,
+        split_from_filename=lambda filename: filename[4:8],
+        test=True,
+    ).initialize()
+
+    assert not os.path.exists(processed_path)
+    printed = capsys.readouterr().out
+    assert "2023-01-03" in printed  # only the first file, in alphabetical order
+    assert "2024-01-02" not in printed
