@@ -31,15 +31,23 @@ To expose the environment as a Jupyter kernel:
    python -m pip install ipykernel ipython
    python -m ipykernel install --name TSbench --user
 
-R support (rGARCH via rpy2)
----------------------------
+R support (rGARCH)
+------------------
 
-TSbench can run R models (``rGARCH``, wrapping R's ``rugarch`` / ``rmgarch``)
-directly from Python through `rpy2 <https://rpy2.github.io/>`_. R support is
-**optional** and **Linux only**.
+TSbench can run R models: ``rGARCH`` trains and forecasts GARCH models with
+R's ``rugarch``. R support is **optional**. ``rGARCH`` runs R in one of two
+ways, chosen with its ``backend`` argument:
 
-The rest of this page is a complete, step-by-step guide for **Ubuntu**. Brief
-notes for Arch Linux and other distributions follow at the end.
+* ``"rpy2"`` runs R inside the Python process through
+  `rpy2 <https://rpy2.github.io/>`_: R starts once, and every call is fast.
+  ``rpy2`` does not support Windows. This is the default when ``rpy2`` is
+  installed, except on Windows.
+* ``"Rscript"`` runs every call in a new ``Rscript`` process: it needs only R,
+  so it also works on Windows, but every call starts R and loads ``rugarch``
+  again, which takes about a second.
+
+The rest of this page is a complete, step-by-step guide for **Ubuntu**. Notes
+for Windows, Arch Linux and other distributions follow at the end.
 
 What you need
 ~~~~~~~~~~~~~
@@ -49,9 +57,11 @@ R support has three layers, installed in this order:
 1. **A recent R interpreter.** The current ``rpy2`` requires **R ≥ 4.5.0**.
    Ubuntu's default repositories ship an older R, so you must install R from
    the CRAN apt repository (below).
-2. **The CRAN R packages** that ``rGARCH`` wraps: ``rugarch``, ``rmgarch``,
-   ``MTS``, and ``jsonlite``.
+2. **The CRAN R packages**: ``rGARCH`` uses ``rugarch``, and ``jsonlite`` to
+   exchange data with ``Rscript``. The commands below also install ``rmgarch``
+   and ``MTS``.
 3. **The Python bridge**, ``rpy2``, installed via the ``[R]`` extra of TSbench.
+   It is optional: without it, ``rGARCH`` runs R with ``Rscript``.
 
 .. note::
 
@@ -169,11 +179,21 @@ Confirm the Python bridge can reach R and the wrapper imports:
 .. code-block:: shell
 
    python -c "import rpy2.situation; rpy2.situation.report()"
-   python -c "from TSbench.TSmodels import rGARCH; print('rGARCH OK')"
 
-The first command prints where ``rpy2`` found R (its ``R_HOME``, R version, and
-linked libraries). The second confirms TSbench's optional R import path is
-active.
+It prints where ``rpy2`` found R (its ``R_HOME``, R version, and linked
+libraries). Then train ``rGARCH`` on a simulated GARCH series, with each
+backend:
+
+.. code-block:: python
+
+   from TSbench.TSmodels import GARCH, rGARCH
+
+   garch = GARCH(A=[0.1], B=[0.8], C=0.2, drift=0.5)
+   garch.generate(1000)
+   for backend in ("rpy2", "Rscript"):
+       model = rGARCH(backend=backend)
+       model.set_data(garch.get_data())
+       print(backend, model.train().coef)
 
 Finally, run the R-marked tests (skipped by default):
 
@@ -246,8 +266,34 @@ R support is fully optional. To remove just the Python bridge:
 
    python -m pip uninstall rpy2
 
-The core Python models continue to work; ``rGARCH`` simply stops being
-importable.
+The core Python models continue to work; ``rGARCH`` then runs R with
+``Rscript``, if R is installed.
+
+Windows
+~~~~~~~
+
+``rpy2`` does not support Windows, so ``rGARCH`` runs R with ``Rscript``
+there, and the ``[R]`` extra installs nothing on Windows.
+
+1. Install R (≥ 4.5.0) with the installer from `CRAN
+   <https://cloud.r-project.org/bin/windows/base/>`_.
+2. Let TSbench find ``Rscript.exe``: add R's ``bin`` directory (such as
+   ``C:\Program Files\R\R-4.6.0\bin``) to the ``PATH``, or set ``R_HOME`` to
+   R's directory (such as ``C:\Program Files\R\R-4.6.0``).
+3. Install the CRAN packages, which CRAN provides prebuilt for Windows:
+
+   .. code-block:: shell
+
+      Rscript -e "install.packages(c('jsonlite','rugarch'), repos='https://cloud.r-project.org')"
+
+4. Install TSbench, then run the R-marked tests:
+
+   .. code-block:: shell
+
+      python -m pip install .
+      python -m pytest --run-R
+
+   The tests of the ``rpy2`` backend are skipped.
 
 Other distributions
 ~~~~~~~~~~~~~~~~~~~
