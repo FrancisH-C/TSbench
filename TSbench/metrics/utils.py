@@ -35,8 +35,13 @@ def regression_to_classification(
 ) -> np.ndarray:
     """Convert continuous values to one-hot encoded bin vectors.
 
-    When ``bins_value`` is ``None``, default half-tick bin edges are
-    generated (suitable for mid-price prediction).
+    When ``bins_value`` is ``None``, the edges are multiples of a half-tick, for a
+    tick of 0.005, symmetric around 0 (suitable for mid-price prediction). With an
+    odd number of bins, the middle bin holds the moves of at most a half-tick, up
+    or down: ``[-0.0026, 0.0026]`` for 3 bins. With an even number, 0 is an edge.
+    A move of exactly a multiple of a half-tick falls in the bin on the side of 0.
+
+    A value on an edge falls in the bin below it.
 
     Args:
         values: 1-D array of continuous values.
@@ -49,17 +54,13 @@ def regression_to_classification(
     """
     if bins_value is None:
         number_of_edges = number_of_bins - 1
-        tick = 0.005
-        edges = [
-            tick / 2 * (bin_index - number_of_edges // 2)
-            for bin_index in range(number_of_edges)
-        ]
-        for i in range(len(edges)):
-            if edges[i] < 0:
-                edges[i] -= 10 ** (-4)
-            if edges[i] > 0:
-                edges[i] += 10 ** (-4)
-        bins_value = np.asarray(edges, dtype=float)
+        half_tick = 0.005 / 2
+        steps = np.arange(-(number_of_edges // 2), number_of_edges // 2 + 1)
+        if number_of_edges % 2 == 0:
+            steps = steps[steps != 0]
+        # Move the edges away from 0, so that a move of exactly a multiple of a
+        # half-tick, up to rounding, falls in the bin on the side of 0.
+        bins_value = steps * half_tick + np.sign(steps) * 10 ** (-4)
     else:
         number_of_bins = len(bins_value) + 1
 
