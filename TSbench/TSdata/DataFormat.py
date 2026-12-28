@@ -150,7 +150,7 @@ def df_to_TSdf(
         index.append("dim")
 
     if len(index) > 0:
-        df.set_index(index, inplace=True)
+        df = df.set_index(index)
 
     if feature_label is not None:
         df.columns = feature_label

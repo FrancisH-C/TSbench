@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -357,3 +359,20 @@ def test_loader_csv_reads_metadata_written_as_numpy_strings(tmp_path):
     assert list(loader.metadata.at["x", "IDs"]) == ["a", "b"]
     assert list(loader.metadata.at["x", "features"]) == ["feature"]
     assert list(loader.get_split_pattern()) == ["1"]
+
+
+def test_loader_uses_no_deprecated_pandas_api(tmp_path):
+    deprecation = getattr(pd.errors, "Pandas4Warning", None)
+    if deprecation is None:
+        pytest.skip("pandas < 3 does not announce pandas 4 removals")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", deprecation)
+        loader = LoaderTSdfCSV(path=str(tmp_path), datatype="x")
+        for ID in ("a", "b"):
+            df = pd.DataFrame({"timestamp": range(3), "f0": 1.0, "f1": 2.0})
+            loader.add_data(df, ID=ID)
+        loader.rm_ID("a")
+        loader.rm_feature("f1")
+        loader.write()
+        LoaderTSdfCSV(path=str(tmp_path), datatype="x").rm_datatype()

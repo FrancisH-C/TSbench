@@ -181,6 +181,16 @@ class BaseModel:
         other than LoaderTSdf, it assumes that data represents
         observations of the timeseries.
 
+        Args:
+            data (AnyData, optional): The data. None or empty data removes the
+                model's data.
+            reset_timestamp (bool): For data without timestamps, such as an
+                array, whether they start at 0 (default) or after the last
+                timestamp of the model's data. A DataFrame with timestamps,
+                such as one from a loader, keeps them, so that a forecast
+                continues after them.
+            collision (str): See `TSloader.add_data`.
+
         """
         if data is None or size(data) == 0:
             self.point_process.set_current_timestamp(current_timestamp=0)
@@ -490,52 +500,3 @@ class Model(GeneratorModel, ForecastingModel):
     def __init__(self, **model_args) -> None:
         """Initialize Model."""
         super().__init__(**model_args)
-
-
-# class ModelsProcess:
-#    def __init__(
-#        self,
-#        models
-#        output_loader: Optional["TSloader"] = None,
-#        n_jobs: int = 1,
-#    ) -> None:
-#        self.models = models
-#        self.n_jobs = n_jobs
-#
-#    model_process = LoadersProcess(
-#        data_path=data_path,
-#        datatype=datatype,
-#        output_loader=generate_output,
-#        n_jobs=n_jobs,
-#        n_input_loaders=n_input_loaders,
-#        autoload=True,
-#    )
-#
-#    @staticmethod
-#    def set_generate_model(model, parameters):
-#        def generate_model(df):
-#            print("jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj")
-#            output_loader = LoaderTSdf(path="", datatype="tmp")
-#            # model.set_data(df)
-#            model.generate(**parameters)
-#            # print(model.generate(**parameters))
-#
-#            return model.loader.df
-#
-#        return generate_model
-#
-
-#     @staticmethod
-#     def set_generate_models(models, parameters):
-#         def generate_models(df):
-#             print("jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj")
-#             output_loader = LoaderTSdf(path="", datatype="tmp")
-#             for model in models:
-#                 # model.set_data(df)
-#                 model.generate(**parameters)
-#                 # print(model.generate(**parameters))
-#                 model.register_data(output_loader)
-#
-#             return output_loader.df
-#
-#         return generate_models

@@ -7,7 +7,6 @@ from typing import Any, Dict, Optional
 
 import numpy as np
 import statsmodels.api as sm
-from scipy.special import comb
 from statsmodels.tsa.arima.model import ARIMA
 
 from TSbench.TSdata.data import AnyData
@@ -204,86 +203,6 @@ class ARMA(Model):
 
         """
         return np.dot(a, b[::-1])
-
-    def generate_ar(self, x: np.ndarray, t: int) -> np.ndarray:
-        """Generate the autoregressive process with lagged values up until `self.p`.
-
-        Args:
-            x (np.ndarray): Array of lagged values dimension-wise.
-            t (np.ndarray): The current time.
-
-        Returns:
-            np.ndarray : Generated autoregressive process.
-
-        """
-        for k in range(0, self.dim):
-            x[k, t] = np.dot(self.ar[k, :], x[k, (t - self.p) : t + 1])
-        return x[:, t]
-
-    def generate_ma(self, z: np.ndarray) -> np.ndarray:
-        """Generate the moving average process with lagged values up until `self.q`.
-
-        Args:
-            x (np.ndarray): Array of lagged noise dimension-wise.
-
-        Returns:
-            np.ndarray : Generated moving average process.
-
-        """
-        y = np.zeros(self.dim)
-        for k in range(0, self.dim):
-            y[k] = np.dot(self.ma[k, :], z[k, ::-1])
-        return y
-
-    def diff_x(self, x: np.ndarray) -> np.ndarray:
-        """Generate the `self.d` level differenciation of the input `x`.
-
-        Compute for current time.
-
-        Args:
-            x (np.ndarray): Array of current values.
-            t (np.ndarray): The current time.
-
-        Returns:
-            np.ndarray : Generated differenciated input values.
-
-        """
-        if np.size(x) > 0:
-            y = np.zeros(self.dim)
-            alpha = [(-1) ** j * comb(self.d, j) for j in range(1, self.d + 1)]
-            for k in range(0, self.dim):
-                y[k] = np.dot(alpha, x[k, ::-1])
-            return y
-        else:
-            return np.array(0)
-
-    def diff_ar(self, x: np.ndarray) -> np.ndarray:
-        """Generate the `self.d` level differenciation.
-
-        Use lagged values up until `self.p`.
-
-        Args:
-            x (np.ndarray): Array of lagged values dimension-wise.
-            t (np.ndarray): The current time.
-
-        Returns:
-            np.ndarray : Generated differenciated lagged values.
-
-        """
-        if np.size(x) > 0:
-            diff = np.zeros(self.dim)
-            for k in range(0, self.dim):
-                for i in range(1, self.p + 1):
-                    for j in range(1, self.d + 1):
-                        diff[k] += (
-                            (-1) ** j
-                            * comb(self.d, j)
-                            * self.ar[k, i]
-                            * x[k, np.size(x, 0) - i - j]
-                        )
-            return diff
-        else:
-            return np.array(0)
 
     def __str__(self) -> str:
         """ARMA info and dimension."""

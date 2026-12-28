@@ -304,7 +304,7 @@ class TSloader:
                 columns=pd.Index(["datatype", "IDs", "features", "split_pattern"]),
             ).astype(object)
             self.metadata["datatype"] = [self.datatype]
-            self.metadata.set_index(["datatype"], inplace=True, drop=True)
+            self.metadata = self.metadata.set_index(["datatype"], drop=True)
 
             self.metadata.at[self.datatype, "IDs"] = np.array([])
             self.metadata.at[self.datatype, "features"] = np.array([])
@@ -1127,7 +1127,7 @@ class TSloader:
             )
 
         if rm_from_metadata:
-            self.metadata.drop(self.datatype, inplace=True)
+            self.metadata = self.metadata.drop(self.datatype)
 
         if rm_from_dataset:
             filename = self.get_filename()
@@ -1320,7 +1320,7 @@ class TSloader:
             raise ValueError("ID does not exsist and trying to remove it.")
 
         # update df
-        self.df.drop(index=ID, level="ID", inplace=True)
+        self.df = self.df.drop(index=ID, level="ID")
         if rm_from_metadata:
             self.set_metadata(IDs=np.unique(self.df.index.get_level_values("ID")))
 
@@ -1345,7 +1345,7 @@ class TSloader:
             raise ValueError("Trying to remove nonexistent feature.")
 
         # update df
-        self.df.drop(columns=feature, inplace=True)
+        self.df = self.df.drop(columns=feature)
         if rm_from_metadata:
             self.set_metadata(features=np.array(self.df.columns.unique()))
 
@@ -1468,7 +1468,7 @@ class LoaderTSdfCSV(LoaderTSdf):
             metadata_file := self.get_filename(for_metadata=True)
         ):
             self.metadata = pd.read_csv(metadata_file, dtype_backend="numpy_nullable")
-            self.metadata.set_index(["datatype"], inplace=True, drop=True)
+            self.metadata = self.metadata.set_index(["datatype"], drop=True)
             # Ensure object dtype so cells can hold numpy arrays
             self.metadata = self.metadata.astype(object)
             # pd.read_csv gives strings: parse every one of them as np.ndarray
