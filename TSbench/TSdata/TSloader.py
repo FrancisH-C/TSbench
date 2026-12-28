@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import logging
 import math
 import os
@@ -34,7 +35,7 @@ class TSloader:
 
     def __init__(
         self,
-        path: str = "data/",
+        path: Optional[str] = "data/",
         datatype: Optional[str] = None,
         split_pattern: Optional[np.ndarray] = None,
         subsplit_pattern: Optional[np.ndarray] = None,
@@ -45,7 +46,9 @@ class TSloader:
         """Initialize TSloader.
 
         Args:
-            path (str): Directory path for the dataset.
+            path (str, optional): Directory path for the dataset. With None, the
+                loader keeps its data in memory only: it reads nothing from disk,
+                and writing raises ValueError.
             datatype (str): Name of the datatype to load.
             split_pattern (np.ndarray, optional): File split names for the datatype.
             subsplit_pattern (np.ndarray, optional): Subset of splits to operate on.
@@ -110,11 +113,12 @@ class TSloader:
                 )
             )
 
-    def set_path(self, path: str, ensure_path=True) -> None:
+    def set_path(self, path: Optional[str], ensure_path=True) -> None:
         """Set the current path.
 
         Args:
-            path (str): The path to set.
+            path (str, optional): The path to set, or None to keep the data
+                in memory.
         """
         self.path = path
         if ensure_path:
@@ -259,6 +263,8 @@ class TSloader:
     def _create_path(self) -> None:
         """Create the dataset if it doesn't exsist."""
         # if path doesn't exsist.
+        if self.path is None:  # in memory only
+            return
         if self.path != "" and not os.path.isdir(self.path):
             # Create path
             if self.permission != "read":
@@ -279,7 +285,12 @@ class TSloader:
         Returns:
             str: Filename with appended the loader path.
 
+        Raises:
+            ValueError: If the loader has no path.
+
         """
+        if self.path is None:
+            raise ValueError("This loader keeps its data in memory: it has no path.")
         return os.path.join(self.path, filename)
 
     def list_datatypes(self) -> np.ndarray:
@@ -445,7 +456,7 @@ class TSloader:
                 memory) without 'overwrite' permission.
 
         """
-        if self.permission == "read" and self.write:
+        if self.permission == "read" and write_metadata:
             raise ValueError(
                 "You cannot write metadata while merging " + "with 'read' permission."
             )
@@ -569,8 +580,9 @@ class TSloader:
             pd.DataFrame: The pandas' metadata.
 
         """
-        metadata_file = self.get_filename(for_metadata=True)
-        if os.path.isfile(metadata_file):
+        if self.path is not None and os.path.isfile(
+            metadata_file := self.get_filename(for_metadata=True)
+        ):
             self.metadata = pd.read_parquet(metadata_file)
         else:
             self.metadata = pd.DataFrame(index=pd.Index(["datatype"])).astype(object)
@@ -1011,8 +1023,11 @@ class TSloader:
             pd.DataFrame: The pandas' data.
 
         """
-        filename = self.get_filename()
-        if self.datatype is None or not os.path.isfile(filename):
+        if (
+            self.datatype is None
+            or self.path is None
+            or not os.path.isfile(filename := self.get_filename())
+        ):
             self.df = pd.DataFrame(
                 index=pd.MultiIndex.from_arrays(
                     [[], [], []], names=("ID", "timestamp", "dim")
@@ -1307,7 +1322,7 @@ class TSloader:
         # update df
         self.df.drop(index=ID, level="ID", inplace=True)
         if rm_from_metadata:
-            self.set_metadata(IDs=np.array(self.df.index.droplevel(1).unique()))
+            self.set_metadata(IDs=np.unique(self.df.index.get_level_values("ID")))
 
     def rm_feature(
         self, feature: Optional[str] = None, rm_from_metadata: bool = True
@@ -1410,11 +1425,12 @@ class LoaderTSdf(TSloader):
         # Permissions
         super().__init__(**TSloader_args)
 
-    def set_path(self, path: str, ensure_path: bool = True) -> None:
+    def set_path(self, path: Optional[str], ensure_path: bool = True) -> None:
         """Set the current path.
 
         Args:
-            path (str): The path to set.
+            path (str, optional): The path to set, or None to keep the data
+                in memory.
         """
         self.path = path
         if ensure_path:
@@ -1448,30 +1464,15 @@ class LoaderTSdfCSV(LoaderTSdf):
             pd.DataFrame: The pandas' metadata.
 
         """
-        metadata_file = self.get_filename(for_metadata=True)
-        if os.path.isfile(metadata_file):
+        if self.path is not None and os.path.isfile(
+            metadata_file := self.get_filename(for_metadata=True)
+        ):
             self.metadata = pd.read_csv(metadata_file, dtype_backend="numpy_nullable")
             self.metadata.set_index(["datatype"], inplace=True, drop=True)
             # Ensure object dtype so cells can hold numpy arrays
             self.metadata = self.metadata.astype(object)
-            # pd.read_csv gives string, parse it as np.ndarray
-            for index in self.metadata.index:
-                for column in self.metadata.columns:
-                    arr = self.metadata.at[index, column]
-                    if isinstance(arr, str):
-                        # parse string
-                        arr = re.sub(pattern=" ", repl=",", string=arr)
-                        arr = np.array(ast.literal_eval(arr))
-
-                        # change arr (of type str) in metadata into np.ndarray
-                        self.metadata.at[index, column] = arr
-
-                        # if ndim and length is 1, pandas reduce it to dim to 0.
-                        # This brings it back as it is suppose to be: ndim == 1.
-                        if arr.ndim == 1 and len(arr) == 1:
-                            self.metadata = self.metadata.map(
-                                lambda arr: np.array(arr, ndmin=1)
-                            )
+            # pd.read_csv gives strings: parse every one of them as np.ndarray
+            self.metadata = self.metadata.map(self._parse_metadata_cell)
         else:
             self.metadata = pd.DataFrame(
                 columns=pd.Index(["IDs", "features", "split_pattern"]),
@@ -1488,7 +1489,29 @@ class LoaderTSdfCSV(LoaderTSdf):
         """
         if self.permission == "read":
             raise ValueError("This loader has only 'read' permission.")
-        self.metadata.to_csv(self.get_filename(for_metadata=True))
+        # JSON lists, as str(array) cuts arrays of more than 1000 entries
+        self.metadata.map(lambda cell: json.dumps(np.asarray(cell).tolist())).to_csv(
+            self.get_filename(for_metadata=True)
+        )
+
+    @staticmethod
+    def _parse_metadata_cell(cell: object) -> np.ndarray:
+        """Parse a cell of the metadata read from CSV as a 1-D array.
+
+        Args:
+            cell (object): A JSON list, or the string of a numpy array as
+                written before, such as "['a' 'b']".
+
+        Returns:
+            np.ndarray: The array of the cell.
+
+        """
+        if isinstance(cell, str):
+            try:
+                cell = json.loads(cell)
+            except json.JSONDecodeError:
+                cell = ast.literal_eval(re.sub(pattern=" ", repl=",", string=cell))
+        return np.array(cell, ndmin=1)
 
     def load(self) -> pd.DataFrame:
         """Load datatatype's data.
@@ -1497,15 +1520,23 @@ class LoaderTSdfCSV(LoaderTSdf):
             pd.DataFrame: The pandas' data.
 
         """
-        filename = self.get_filename()
-        if self.datatype is None or not os.path.isfile(filename) or not self.autoload:
+        if (
+            self.datatype is None
+            or self.path is None
+            or not os.path.isfile(filename := self.get_filename())
+            or not self.autoload
+        ):
             self.df = pd.DataFrame(
                 index=pd.MultiIndex.from_arrays(
                     [[], [], []], names=("ID", "timestamp", "dim")
                 )
             )
         else:
-            self.df = pd.read_csv(filename)
+            self.df = pd.read_csv(
+                filename,
+                index_col=["ID", "timestamp", "dim"],
+                dtype={"ID": str, "dim": str},
+            )
 
         return self.df
 

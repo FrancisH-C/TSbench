@@ -229,7 +229,9 @@ def list_np_to_TSdf(
             current_features = [feature_label[feature_counter]]
             feature_counter += 1
         else:
-            current_features = feature_label[feature_counter : arr.shape[2] + 1]
+            current_features = feature_label[
+                feature_counter : feature_counter + arr.shape[2]
+            ]
             feature_counter += arr.shape[2]
         df[current_features] = np_to_TSdf(
             arr,

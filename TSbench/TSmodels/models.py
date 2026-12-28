@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import math
 import os
 import pickle
 from abc import abstractmethod
-from typing import Optional, Type, TypeVar, Union
+from typing import Any, Optional, Type, TypeVar
 
 import numpy as np
 import pandas as pd
@@ -28,6 +29,8 @@ class BaseModel:
     other model specific parameters or raise an error.
 
     Args:
+        loader (TSloader, optional): Where the model keeps its data. Default is
+            a loader that keeps it in memory.
         dim (int): Dimension of the model. Default is 1.
         lag (int, optional): How much lag should the model use.
         corr_mat (Corr_at, optional): A way to manipulate correlation
@@ -64,7 +67,9 @@ class BaseModel:
         self.lag = lag
 
         if loader is None:
-            self.loader = LoaderTSdf(datatype="Simulated")
+            # in memory, so that a model neither writes nor reads files
+            loader = LoaderTSdf(path=None, datatype="Simulated")
+        self.loader = loader
 
         self.set_name(name)
         self.set_random_generator(rg)
@@ -212,6 +217,15 @@ class BaseModel:
         Record data under given ID (used for data forecast).
         If None, it records under its own name (used for data generated)
 
+        Args:
+            loader (TSloader): Loader where to record the data.
+            ID (str, optional): ID of the data. Default is the model's name.
+            append_to_feature (str, optional): Suffix added to every feature
+                name, after "_".
+            feature_label (np.ndarray, optional): Feature names. Default is the
+                model's `feature_label`.
+            collision (str, optional): See `TSloader.add_data`.
+
         model.data (list[np.ndarray]): Every list entry (of type
             np.ndarray) is a feature with dimension T \times self.dim.
             The list is length is the length of the features.
@@ -225,14 +239,11 @@ class BaseModel:
         if ID is None:
             ID = str(self)
 
-        if append_to_feature is None:
+        if feature_label is None:
             feature_label = self.feature_label
-        else:
+        if append_to_feature is not None:
             feature_label = np.array(
-                [
-                    self.feature_label[i] + "_" + append_to_feature
-                    for i in range(len(self.feature_label))
-                ]
+                [feature + "_" + append_to_feature for feature in feature_label]
             )
 
         if data.shape[1] != len(feature_label):
@@ -243,41 +254,69 @@ class BaseModel:
         )
         return loader.df
 
+    def params(self) -> dict[str, Any]:
+        """Constructor arguments that describe the model.
+
+        `type(model)(**model.params())` builds the same model. The loader, the
+        random generator and the point process are left out, so that the new
+        model gets its own.
+
+        Returns:
+            dict[str, Any]: Arguments for the constructor.
+
+        """
+        names = []
+        for cls in type(self).__mro__:
+            init = cls.__dict__.get("__init__")
+            if init is None:
+                continue
+            for parameter in inspect.signature(init).parameters.values():
+                if parameter.kind in (
+                    parameter.POSITIONAL_OR_KEYWORD,
+                    parameter.KEYWORD_ONLY,
+                ) and parameter.name not in names:
+                    names.append(parameter.name)
+
+        params = {
+            name: getattr(self, name)
+            for name in names
+            if name not in ("self", "loader", "rg", "point_process")
+            and hasattr(self, name)
+        }
+        params["name"] = self._name
+        params["corr_mat"] = self.corr_mat.mat
+        return params
+
     def save_model(self, filename: str) -> None:
         """Save model.
 
         If to be reuse in Python, "pickle" is prefered.
 
-        Caution: With json there is loss of information.
+        Caution: With json there is loss of information. Only the parameters
+        of `params` that JSON can hold are saved: numbers, strings, arrays and
+        lists of them.
 
         Args:
             filename (str): Name of pickle file where to save.
         """
-
-        def convert_to_json_serializable(model: TSloader) -> dict:
-            attributes = model.__dict__
-            to_output = {}
-            for att_name in attributes:
-                if type(attributes[att_name]) is np.ndarray:
-                    to_output[att_name] = attributes[att_name].tolist()
-                if isinstance(attributes[att_name], Union[int, float, complex]):
-                    to_output[att_name] = attributes[att_name]
-            return to_output
-
         _, ext = os.path.splitext(filename)
         if ext == ".pkl" or ext == ".pickle":
             with open(filename, "wb") as f:
                 pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
         elif ext == ".json":
+            params = {}
+            for name, value in self.params().items():
+                if isinstance(value, np.ndarray):
+                    value = value.tolist()
+                elif isinstance(value, np.generic):
+                    value = value.item()
+                try:
+                    json.dumps(value)
+                except (TypeError, ValueError):
+                    continue  # such as a list of GARCH models or a callable
+                params[name] = value
             with open(filename, "w") as f:
-                f.write(
-                    json.dumps(
-                        self,
-                        default=convert_to_json_serializable,
-                        sort_keys=True,
-                        indent=4,
-                    )
-                )
+                json.dump(params, f, sort_keys=True, indent=4)
         else:
             raise ValueError("Unsupported extension type.")
 
@@ -289,28 +328,27 @@ class BaseModel:
 
         "pickle" is prefered to load the exact model.
 
-        Caution: json does not differentiate between list and array, models may.
+        Caution: json does not differentiate between list and array. Lists
+        that are not empty are read back as arrays.
 
         Args:
             filename (str): Name of pickle file where to save.
         """
-        SubModel = TypeVar("SubModel", bound="BaseModel")
-
-        def model_from_parameters(
-            cls, parameters: dict[str, Union[int, float, complex, list]]
-        ) -> SubModel:
-            "returns a new instance of the class"
-            new_instance = cls.__new__(cls)
-            new_instance.__init__(**parameters)
-            return new_instance
-
         _, ext = os.path.splitext(filename)
         if ext == ".pkl" or ext == ".pickle":
             with open(filename, "rb") as f:
                 return pickle.load(f)
         elif ext == ".json":
             with open(filename, "r") as f:
-                return model_from_parameters(cls, json.load(f))
+                params = json.load(f)
+            return cls(
+                **{
+                    name: np.array(value)
+                    if isinstance(value, list) and len(value) > 0
+                    else value
+                    for name, value in params.items()
+                }
+            )
         else:
             raise ValueError("Unsupported extension type.")
 

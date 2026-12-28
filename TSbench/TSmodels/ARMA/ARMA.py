@@ -303,22 +303,37 @@ class ARMA(Model):
             self._name = name + info
         return self._name
 
+    def integrate(self, forecast: np.ndarray, data: np.ndarray) -> np.ndarray:
+        """Undo the `d` differences of a forecast, from the end of `data`.
+
+        Args:
+            forecast (np.ndarray): Forecast of the series differenced `d` times,
+                one row per timestamp.
+            data (np.ndarray): Series before the forecast, one row per timestamp.
+
+        Returns:
+            np.ndarray : Forecast of the series itself.
+
+        """
+        forecast = np.asarray(forecast)
+        for j in reversed(range(self.d)):
+            forecast = np.diff(data, n=j, axis=0)[-1] + np.cumsum(forecast, axis=0)
+        return forecast
+
     def params(self) -> Dict[str, Any]:
-        """Parameters dictonary of the ARMA model.
+        """Constructor arguments of the ARMA model.
+
+        `ar` is the lag polynomial, as the constructor takes it, and not the
+        weights of the recursion stored in the attribute `ar`.
 
         Returns:
             dict[str, any] : Parameters of the ARMA model.
         """
-        return {
-            "dim": self.dim,
-            "lag": self.lag,
-            "mat": self.corr_mat.mat,
-            "drift": self.drift,
-            "variance": self.variance,
-            "ar": self.ar,
-            "d": self.d,
-            "ma": self.ma,
-        }
+        params = super().params()
+        ar = self.ar.copy()
+        ar[:, 1:] = -ar[:, 1:]
+        params["ar"] = ar
+        return params
 
     def train(self) -> "ARMA":
         """Train model using `series` as the trainning set.
@@ -330,20 +345,23 @@ class ARMA(Model):
             Model: Trained ARMA model.
 
         """
-        warnings.simplefilter("ignore")
-        if self.dim == 1:
-            self.sm_arma = ARIMA(
-                self.get_data(tstype=np.ndarray), order=(self.p, self.d, self.q)
-            ).fit()
-            self.sm_arma.remove_data()
-        else:
-            data = self.get_data(tstype=np.ndarray)
-            self.sm_arma = sm.tsa.VARMAX(data, order=(self.p, self.q)).fit()
+        # statsmodels warns about convergence and parameters: silenced here only
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            if self.dim == 1:
+                self.sm_arma = ARIMA(
+                    self.get_data(tstype=np.ndarray), order=(self.p, self.d, self.q)
+                ).fit()
+                self.sm_arma.remove_data()
+            else:
+                # VARMAX has no `d`: it models the series differenced `d` times
+                data = np.diff(self.get_data(tstype=np.ndarray), n=self.d, axis=0)
+                self.sm_arma = sm.tsa.VARMAX(data, order=(self.p, self.q)).fit()
 
-            # `remove_data` cause en error whenever apply is reused later
-            # to get the data back. This is why this is used instead.
-            removed = np.empty((1, self.dim), dtype=int)
-            self.sm_arma = self.sm_arma.apply(removed)  # type: ignore
+                # `remove_data` cause en error whenever apply is reused later
+                # to get the data back. This is why this is used instead.
+                removed = np.empty((1, self.dim), dtype=int)
+                self.sm_arma = self.sm_arma.apply(removed)  # type: ignore
         return self
 
     def forecast(
@@ -370,28 +388,17 @@ class ARMA(Model):
                 - {"returns" : np.ndarray of returns}
                 - {"vol" : np.ndarray of vol}.
         """
+        data = self.get_data(tstype=np.ndarray)
+        endog = data if self.dim == 1 else np.diff(data, n=self.d, axis=0)
 
-        def sm_append(self):
-            """Append a serie to statsmodel endog variable."""
-            if (
-                self.sm_arma.model.endog is None
-                or self.sm_arma.model.endog.dtype
-                == "int64"  # more complex multivariate
-            ):
-                self.sm_arma = self.sm_arma.apply(
-                    endog=self.get_data(tstype=np.ndarray)
-                )
-            else:
-                self.sm_arma = self.sm_arma.append(
-                    endog=self.get_data(tstype=np.ndarray)
-                )
-
-            return
-
-        # update sm model with most recent available series
-        sm_append(self)
+        # the trained parameters, applied to the series the model holds now
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            self.sm_arma = self.sm_arma.apply(endog=endog)
 
         forecast = self.sm_arma.forecast(T)  # type: ignore
+        if self.dim > 1:
+            forecast = self.integrate(forecast, data)
 
         # numpy idiosyncratic detail :
         # (n,) array \neq (n,1) array, hence the reshape

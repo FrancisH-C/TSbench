@@ -309,3 +309,51 @@ def test_complex_interactions():
     loader.add_feature(df_feature.copy(), ID="name2", feature=feature)
     assert same_data(loader.df.loc["name1"], solution_df.loc["added_ID"])
     assert same_data(loader.df.loc["name2"], solution_df.loc["added_ID"])
+
+
+def test_loader_without_path_stays_in_memory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    loader = LoaderTSdf(path=None, datatype="x")
+    loader.add_data(np.arange(3.0), ID="a")
+
+    assert list(loader.get_IDs()) == ["a"]
+    with pytest.raises(ValueError, match="in memory"):
+        loader.write()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_loader_csv_reloads_what_it_writes(tmp_path):
+    loader = LoaderTSdfCSV(path=str(tmp_path), datatype="x")
+    loader.add_data(
+        np.arange(10.0).reshape(5, 2), ID="a", dim_label=np.array(["0", "1"])
+    )
+    loader.add_data(np.arange(3.0), ID="b c")
+    loader.write()
+
+    reloaded = LoaderTSdfCSV(path=str(tmp_path), datatype="x")
+
+    pd.testing.assert_frame_equal(reloaded.df, loader.df)
+    assert list(reloaded.get_split_pattern()) == ["1"]
+    assert list(reloaded.metadata.at["x", "IDs"]) == ["a", "b c"]
+    assert list(reloaded.metadata.at["x", "features"]) == ["feature"]
+
+
+def test_loader_csv_keeps_long_metadata(tmp_path):
+    IDs = np.array([f"ID{i}" for i in range(1001)])
+    loader = LoaderTSdfCSV(path=str(tmp_path), datatype="x")
+    loader.set_metadata(IDs=IDs)
+    loader.write_metadata()
+
+    reloaded = LoaderTSdfCSV(path=str(tmp_path), datatype="x")
+    np.testing.assert_array_equal(reloaded.metadata.at["x", "IDs"], IDs)
+
+
+def test_loader_csv_reads_metadata_written_as_numpy_strings(tmp_path):
+    (tmp_path / "metadata.csv").write_text(
+        "datatype,IDs,features,split_pattern\nx,['a' 'b'],['feature'],['1']\n"
+    )
+    loader = LoaderTSdfCSV(path=str(tmp_path), datatype="x")
+
+    assert list(loader.metadata.at["x", "IDs"]) == ["a", "b"]
+    assert list(loader.metadata.at["x", "features"]) == ["feature"]
+    assert list(loader.get_split_pattern()) == ["1"]

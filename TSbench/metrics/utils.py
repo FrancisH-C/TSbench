@@ -13,18 +13,17 @@ def get_bins(values: np.ndarray, number_of_bins: int) -> np.ndarray:
         number_of_bins: Number of bins (edges returned = ``number_of_bins - 1``).
 
     Returns:
-        Array of bin edge values.
+        Array of ``number_of_bins - 1`` strictly increasing bin edges.
 
     """
     number_of_edges = number_of_bins - 1
     mult = 100 // number_of_bins
     percentiles = list(range(mult, mult * number_of_edges + mult, mult))
     bins_value = np.percentile(values, percentiles)
-    # Ensure unique edges by extending duplicates
-    while len(set(bins_value)) != number_of_edges:
-        bins_value = np.insert(
-            bins_value, -1, bins_value[-1] + (1 - bins_value[-1] / 2)
-        )
+    # Ensure unique edges: a duplicate moves just above the edge before it
+    for i in range(1, len(bins_value)):
+        if bins_value[i] <= bins_value[i - 1]:
+            bins_value[i] = np.nextafter(bins_value[i - 1], np.inf)
     return bins_value
 
 

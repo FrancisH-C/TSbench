@@ -56,9 +56,11 @@
 # np.random.default_rng(seed)
 
 import copy
+import warnings
 
 import numpy as np
 import pytest
+import statsmodels.api as sm
 from numpy.random import PCG64, Generator
 from scipy.signal import lfilter
 
@@ -177,3 +179,54 @@ def test_order_and_weights_must_agree():
         ARMA(p=2, q=1, ar=np.array([0.75, -0.25]), ma=np.array([1.0, 0.3]))
     with pytest.raises(ValueError, match="`q`=1 needs 2 weights"):
         ARMA(p=1, q=1, ar=np.array([1.0, -0.5]), ma=np.array([0.3]))
+
+
+@pytest.mark.parametrize("dim", [1, 2])
+def test_train_keeps_the_warning_filters(dim):
+    model = _arma(dim=dim)
+    model.generate(100)
+    filters = list(warnings.filters)
+    model.train()
+    assert warnings.filters == filters
+
+
+@pytest.mark.parametrize("dim", [1, 2])
+def test_forecast_uses_only_the_current_series(dim):
+    model = _arma(dim=dim)
+    model.generate(200)
+    model.train()
+    reference = copy.deepcopy(model)
+    model.forecast(5)
+
+    other = _arma(dim=dim, seed=99)
+    other.generate(5)
+    for m in (model, reference):
+        m.set_data(other.get_data())
+        m.forecast(3)
+
+    assert model.sm_arma.nobs == 5
+    np.testing.assert_allclose(_values(model), _values(reference))
+
+
+@pytest.mark.parametrize("d", [1, 2])
+def test_multivariate_train_and_forecast_use_d(d):
+    model = ARMA(
+        dim=2,
+        d=d,
+        ar=np.tile([1.0, -0.5], (2, 1)),
+        ma=np.tile([1.0, 0.4], (2, 1)),
+        drift=0.5,
+        rg=Generator(PCG64(1234)),
+    )
+    model.generate(200)
+    data = _values(model)
+    model.train()
+    model.forecast(4)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fit = sm.tsa.VARMAX(np.diff(data, n=d, axis=0), order=(1, 1)).fit()
+    expected = fit.forecast(4)  # of the differenced series
+    for j in reversed(range(d)):
+        expected = np.diff(data, n=j, axis=0)[-1] + np.cumsum(expected, axis=0)
+    np.testing.assert_allclose(_values(model), expected)

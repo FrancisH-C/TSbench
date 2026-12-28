@@ -138,3 +138,16 @@ def test_conversion_from_TSdf():
             arr_copy3 = convert_from_TSdf(TSdf3, tstype=np.ndarray)
             assert arr3.shape == arr_copy3.shape
             assert (arr3 == arr_copy3).all()
+
+
+def test_list_np_to_TSdf_names_the_features_of_a_3d_array_after_others():
+    ones = np.ones((3, 2))
+    df = list_np_to_TSdf(
+        [ones, 2 * ones, np.stack([3 * ones, 4 * ones], axis=2)],
+        ID="x",
+        feature_label=["a", "b", "c", "d"],
+    )
+
+    assert sorted(df.columns) == ["a", "b", "c", "d"]
+    for value, feature in enumerate(["a", "b", "c", "d"], start=1):
+        np.testing.assert_array_equal(df[feature], value)

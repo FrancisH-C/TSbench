@@ -17,12 +17,13 @@ class GARCH(GeneratorModel):
             moving average process.
         B (np.ndarray, optional): Field to specify weigths of the
                 autoregressive process.
-        C (np.ndarray, optional): Field to specify constant to add to the
-            generated variance. Needs to be positive definite. Default is the
-            identity matrix.
+        C (np.ndarray or float, optional): Field to specify constant to add to
+            the generated variance. Needs to be positive definite. Default is
+            the identity matrix.
         drift (float, optional): Mean of the returns. Default is 0.
         **model_args: Arguments for `models` `Model`.
-            Possible keywords are `dim`, `lag` and `corr_mat`.
+            Possible keywords are `dim`, `lag` and `corr_mat`. `dim` must be 1:
+            use `VEC_GARCH`, `VEC_SPD_GARCH` or `DCC_GARCH` for more.
 
     """
 
@@ -41,6 +42,7 @@ class GARCH(GeneratorModel):
     ) -> None:
         """Initialize GARCH."""
         super().__init__(**model_args)
+        self.check_dim()
 
         # parameters for the model
         if self.lag is None and (A is None or B is None):
@@ -74,10 +76,22 @@ class GARCH(GeneratorModel):
 
         # Initialize C and drift
         if C is None:
-            self.C = self.corr_mat.mat
-        else:
-            self.C = C
+            C = self.corr_mat.mat
+        self.C = np.array(C, dtype=float, ndmin=2)
         self.drift = drift
+
+    def check_dim(self) -> None:
+        """Check that the model is univariate.
+
+        Raises:
+            ValueError: If `dim` is not 1.
+
+        """
+        if self.dim != 1:
+            raise ValueError(
+                "GARCH is univariate: use VEC_GARCH, VEC_SPD_GARCH or DCC_GARCH "
+                "when dim > 1."
+            )
 
     def random_weights(self) -> np.ndarray:
         """Random weights for `A` or `B`, one entry per lag.
