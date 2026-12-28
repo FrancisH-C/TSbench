@@ -42,7 +42,6 @@ class KerasModel(ForecastingModel):
         device: Optional[str] = None,
         **model_args,
     ) -> None:
-        """Initialize KerasModel."""
         self.epochs = epochs
         self.batch_size = batch_size
         self.callbacks = callbacks if callbacks is not None else []

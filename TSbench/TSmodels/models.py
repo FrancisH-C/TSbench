@@ -62,7 +62,6 @@ class BaseModel:
         dim_label: Optional[np.ndarray] = None,
         feature_label: Optional[np.ndarray] = None,
     ) -> None:
-        """Initialize BaseModel."""
         self.dim = dim
         self.lag = lag
 
@@ -375,7 +374,6 @@ class GeneratorModel(BaseModel):
     """
 
     def __init__(self, **model_args) -> None:
-        """Initialize GeneratorModel."""
         super().__init__(**model_args)
 
     def init_length(self) -> int:
@@ -409,7 +407,6 @@ class ForecastingModel(BaseModel):
     """
 
     def __init__(self, **model_args) -> None:
-        """Initialize ForecastingModel."""
         super().__init__(**model_args)
 
     @abstractmethod
@@ -498,5 +495,4 @@ class Model(GeneratorModel, ForecastingModel):
     """
 
     def __init__(self, **model_args) -> None:
-        """Initialize Model."""
         super().__init__(**model_args)

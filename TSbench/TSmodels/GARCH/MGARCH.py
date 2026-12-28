@@ -33,7 +33,6 @@ class VEC_GARCH(GARCH):
     """
 
     def __init__(self, **garch_args) -> None:
-        """Initialize VEC_GARCH."""
         super().__init__(**garch_args)
         self.check_weights()
 
@@ -175,7 +174,6 @@ class VEC_SPD_GARCH(VEC_GARCH):
     """
 
     def __init__(self, **garch_args) -> None:
-        """Initialize VEC_SPC_GARCH."""
         super().__init__(**garch_args)
 
     def check_weights(self) -> None:
@@ -264,7 +262,6 @@ class DCC_GARCH(GeneratorModel):
         theta2: float = 0.05,
         **model_args,
     ) -> None:
-        """Initialize DCC_GARCH."""
         super().__init__(**model_args)
 
         if univariate is None:

@@ -58,7 +58,6 @@ class ARMA(Model):
         variance: float = 1,
         **model_args,
     ) -> None:
-        """Initialize ARMA."""
         super().__init__(**model_args)
         if self.lag is None and (
             (p is None and ar is None) or (q is None and ma is None)
