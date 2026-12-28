@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["flake8", "pytest", "pytest-cov", "setuptools"]
+test = ["flake8", "pytest", "pytest-cov"]
 docs = ["sphinx", "sphinx-automodapi", "furo"]
 notebook = ["ipywidgets"]
 # rpy2 does not support Windows, where rGARCH runs R with Rscript
@@ -39,7 +39,6 @@ all = [
     "flake8",
     "pytest",
     "pytest-cov",
-    "setuptools",
     "sphinx",
     "sphinx-automodapi",
     "furo",
