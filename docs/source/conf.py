@@ -41,6 +41,10 @@ extensions = [
     "sphinx.ext.viewcode",
 ]
 
+# Show the docstring of the class, then the one of its __init__, which documents
+# the arguments of the constructor.
+autoclass_content = "both"
+
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ["_templates"]
 

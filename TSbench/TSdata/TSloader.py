@@ -43,7 +43,8 @@ class TSloader:
         permission: str = "overwrite",
         autoload: bool = True,
     ) -> None:
-        """Initialize TSloader.
+        """Create the directory `path` if it does not exist, then load the metadata
+        and, with `autoload`, the data of the first split.
 
         Args:
             path (str, optional): Directory path for the dataset. With None, the
@@ -52,14 +53,16 @@ class TSloader:
             datatype (str): Name of the datatype to load.
             split_pattern (np.ndarray, optional): File split names for the datatype.
             subsplit_pattern (np.ndarray, optional): Subset of splits to operate on.
+                Default is the whole split_pattern.
             subsplit_pattern_index (np.ndarray, optional): Indices into split_pattern
-                to use as the subsplit.
+                to use as the subsplit, instead of subsplit_pattern.
             permission (str): 'read', 'write' or 'overwrite' (default): what the
                 loader can change, see `set_permission`.
             autoload (bool): If True, automatically load data on split changes.
 
         Raises:
-            ValueError: If ``datatype`` is None.
+            ValueError: If ``datatype`` is None, if ``permission`` is not one of
+                the three, or if ``path`` does not exist with 'read' permission.
 
         """
         # if split_pattern is None:
@@ -1423,16 +1426,6 @@ class LoaderTSdf(TSloader):
         Most of the attributes are better changed using their 'set' method or by
         pdefining a new loader.
 
-    Args:
-        path (str): Sets attribute of the same name.
-        datatype (str): Sets attribute of the same name.
-        split_pattern (np.ndarray, optional): Sets attribute of the same name.
-        subsplit_pattern (np.ndarray , optional): The subsplit scheme to use.
-            Default is to use the whole split.
-        subsplit_pattern_index (np.ndarray , optional): The indices to use in subsplit.
-            Default is to use all the indices from the split.
-        permission (str, optional): Sets attribute of the same name.
-
     Attributes:
         path (str): The path to the dataset.
         datatype (str): The type of data which inform about the
@@ -1459,16 +1452,6 @@ class LoaderTSdf(TSloader):
               and metadata, in memory or on disk.
 
     """
-
-    def __init__(self, **TSloader_args) -> None:
-        """Initialize LoaderTSdf.
-
-        Args:
-            **TSloader_args: Keyword arguments forwarded to ``TSloader.__init__``.
-
-        """
-        # Permissions
-        super().__init__(**TSloader_args)
 
     def set_path(self, path: Optional[str], ensure_path: bool = True) -> None:
         """Set the current path.
@@ -1617,10 +1600,6 @@ class LoadersProcess:
     Need to respect:
     - n_jobs + n_input_loaders <= n threads
 
-    Args:
-        loaders (TSLoader): Sets attribute of the same name.
-        function Callable[[TSloader], None]): Sets attribute of the same name.
-
     Attributes:
         loaders ("TSLoader"): list of loaders to use with their split_pattern for
             multiprocessing.
@@ -1661,7 +1640,9 @@ class LoadersProcess:
         process_split: Optional[Callable[["TSloader", "TSloader"], None]] = None,
         process_df: Optional[Callable[[pd.DataFrame], pd.DataFrame]] = None,
     ) -> None:
-        """Initialize LoadersProcess.
+        """Without `input_loaders`, create `n_input_loaders` loaders of the dataset
+        at `data_path`, each with a share of its splits. Without `output_loader`,
+        write to the path and datatype of the first input loader.
 
         Args:
             data_path (str, optional): Path to the input dataset directory.

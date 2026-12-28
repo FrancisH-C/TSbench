@@ -75,22 +75,6 @@ class InitializeCSV:
     gives it, written as Parquet in `processed_path`. Files that share a split are
     combined.
 
-    Examples:
-        From daily prices with a 'Date' column, in 'SPY-2023.csv', 'SPY-2024.csv',
-        etc., one split per year::
-
-            def process_df(df):
-                df["ID"] = "SPY"
-                return df.rename(columns={"Date": "timestamp"})
-
-            InitializeCSV(
-                datatype="stock",
-                original_path="data/SPY/original/",
-                processed_path="data/SPY/input/",
-                process_df=process_df,
-                split_from_filename=lambda filename: filename[4:8],
-            ).initialize()
-
     """
 
     def __init__(
@@ -102,7 +86,7 @@ class InitializeCSV:
         split_from_filename,
         test=False,
     ):
-        """Initialize InitializeCSV.
+        """Keep the arguments: nothing is read or written before `initialize`.
 
         Args:
             datatype (str): Name of the datatype for the output loader.
@@ -114,6 +98,22 @@ class InitializeCSV:
                 from a CSV filename.
             test (bool): If True, process only the first file, in alphabetical
                 order, print it and write nothing. Default is False.
+
+        Examples:
+            From daily prices with a 'Date' column, in 'SPY-2023.csv',
+            'SPY-2024.csv', etc., one split per year::
+
+                def process_df(df):
+                    df["ID"] = "SPY"
+                    return df.rename(columns={"Date": "timestamp"})
+
+                InitializeCSV(
+                    datatype="stock",
+                    original_path="data/SPY/original/",
+                    processed_path="data/SPY/input/",
+                    process_df=process_df,
+                    split_from_filename=lambda filename: filename[4:8],
+                ).initialize()
 
         """
         self.datatype = datatype
