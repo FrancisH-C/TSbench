@@ -40,7 +40,6 @@ class GARCH(GeneratorModel):
         drift: float = 0,
         **model_args,
     ) -> None:
-        """Initialize GARCH."""
         super().__init__(**model_args)
         self.check_dim()
 

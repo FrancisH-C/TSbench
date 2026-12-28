@@ -78,7 +78,6 @@ class rGARCH(ForecastingModel):
         backend: Optional[str] = None,
         **model_args,
     ) -> None:
-        """Initialize rGARCH."""
         super().__init__(**model_args)
         if self.dim != 1:
             raise ValueError("rGARCH is univariate: `dim` must be 1.")

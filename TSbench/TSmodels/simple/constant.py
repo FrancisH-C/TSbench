@@ -11,10 +11,17 @@ from TSbench.TSmodels.models import Model
 
 
 class Constant(Model):
-    """A simple constant model."""
+    """A simple constant model.
+
+    Args:
+        constant (np.ndarray, optional): The value generated at every timestamp,
+            in each of the `dim` dimensions. Default is drawn uniformly in
+            [0, 1), for each dimension.
+        **model_args: Arguments for `Model`, such as `dim`.
+
+    """
 
     def __init__(self, constant: Optional[np.ndarray] = None, **model_args) -> None:
-        """Initialize Constant."""
         super().__init__(**model_args)
         if constant is None:
             constant = self.rg.uniform(low=0, high=1, size=self.dim)
