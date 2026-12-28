@@ -1,8 +1,7 @@
 """Operations on dataset to transform data set.
 
-- csv -> pqt
-- pqt -> csv
-- Merge multiple datasets into one
+- CSV files -> dataset, with `InitializeCSV`
+- Merge multiple datasets into one, with `merge_dataset`
 
 """
 

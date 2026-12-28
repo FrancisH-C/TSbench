@@ -3,7 +3,7 @@ import os
 import numpy as np
 import pandas as pd
 
-from TSbench.TSdata import DatasetOperations, LoaderTSdf
+from TSbench.TSdata import DatasetOperations, InitializeCSV, LoaderTSdf
 
 
 def test_operations():
@@ -120,7 +120,7 @@ def test_initialize_csv_writes_a_split_per_file(tmp_path):
     _write_prices(original_path, "SPY-2023.csv", ["2023-01-03", "2023-01-04"], [1, 2])
     _write_prices(original_path, "SPY-2024.csv", ["2024-01-02", "2024-01-03"], [3, 4])
 
-    DatasetOperations.InitializeCSV(
+    InitializeCSV(
         datatype="stock",
         original_path=original_path,
         processed_path=processed_path,
@@ -149,7 +149,7 @@ def test_initialize_csv_combines_files_of_a_split(tmp_path):
     _write_prices(original_path, "SPY-2023.csv", ["2023-01-03", "2023-01-04"], [1, 2])
     _write_prices(original_path, "SPY-2024.csv", ["2024-01-02", "2024-01-03"], [3, 4])
 
-    DatasetOperations.InitializeCSV(
+    InitializeCSV(
         datatype="stock",
         original_path=original_path,
         processed_path=processed_path,
@@ -168,7 +168,7 @@ def test_initialize_csv_test_mode_writes_nothing(tmp_path, capsys):
     _write_prices(original_path, "SPY-2024.csv", ["2024-01-02", "2024-01-03"], [3, 4])
     _write_prices(original_path, "SPY-2023.csv", ["2023-01-03", "2023-01-04"], [1, 2])
 
-    DatasetOperations.InitializeCSV(
+    InitializeCSV(
         datatype="stock",
         original_path=original_path,
         processed_path=processed_path,
