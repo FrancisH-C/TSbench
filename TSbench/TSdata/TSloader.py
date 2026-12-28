@@ -1593,38 +1593,37 @@ class LoaderTSdfCSV(LoaderTSdf):
 
 
 class LoadersProcess:
-    """Apply a processing function across multiple loaders in parallel using joblib.
+    """Process the splits of a dataset with functions, in parallel with joblib.
 
-    ``process_df`` takes a loader as input and outputs a DataFrame.
+    `run_process` gives each input loader to a worker, which goes through the
+    splits of the loader. For every split, it calls `process_split` with the input
+    loader, then `process_df` on the DataFrame of every ID, with `n_jobs` jobs; the
+    results, concatenated, become the data of the output loader for the split.
 
-    Need to respect:
-    - n_jobs + n_input_loaders <= n threads
+    So `run_process` runs as many workers as input loaders, each with `n_jobs` jobs.
 
     Attributes:
-        loaders ("TSLoader"): list of loaders to use with their split_pattern for
-            multiprocessing.
-        df_function Callable[["TSloader"], None]): A function to apply to every a df
-            every loaders.
-        process_df Callable[["TSloader"], None]): How to process the DataFrame of every
-        loader, ID-wise.
-        df of every loaders.
-        process_split Callable[["TSloader"], None]): How to process the loader for every
-        split.
-
+        input_loaders (list[TSloader]): The loaders to process, each with its
+            own subsplit_pattern.
+        output_loader (TSloader): The loader that receives the results of
+            `process_df`.
+        IDs (np.ndarray): The IDs to process: by default, those in the data of
+            the first input loader.
+        n_jobs (int): The number of jobs that apply `process_df` to the IDs of
+            a split.
+        process_split (Callable[[TSloader], None], optional): Called with the
+            input loader, for every split.
+        process_df (Callable[[pd.DataFrame], pd.DataFrame], optional): Called
+            with the DataFrame of an ID, for every ID of every split.
 
     """
 
-    data_path: str
-    output_path: str
-    datatype: str
-    output_datatype: str
-    n_jobs: int
-    n_input_loaders: int
-    IDs: np.ndarray
-    process_split: Optional[Callable[[TSloader], None]]
-    process_df: Callable[[pd.DataFrame], pd.DataFrame]
     input_loaders: list["TSloader"]
-    autoload: bool
+    output_loader: "TSloader"
+    IDs: np.ndarray
+    n_jobs: int
+    process_split: Optional[Callable[["TSloader"], None]]
+    process_df: Optional[Callable[[pd.DataFrame], pd.DataFrame]]
 
     def __init__(
         self,
@@ -1637,7 +1636,7 @@ class LoadersProcess:
         output_loader: Optional["TSloader"] = None,
         n_input_loaders: int = 1,
         n_jobs: int = 1,
-        process_split: Optional[Callable[["TSloader", "TSloader"], None]] = None,
+        process_split: Optional[Callable[["TSloader"], None]] = None,
         process_df: Optional[Callable[[pd.DataFrame], pd.DataFrame]] = None,
     ) -> None:
         """Without `input_loaders`, create `n_input_loaders` loaders of the dataset
@@ -1654,8 +1653,10 @@ class LoadersProcess:
             output_loader (TSloader, optional): Pre-built output loader.
             n_input_loaders (int): Number of input loaders to create.
             n_jobs (int): Number of parallel jobs per loader.
-            process_split (Callable, optional): Function applied per split.
-            process_df (Callable, optional): Function applied per DataFrame.
+            process_split (Callable, optional): Function called with the input
+                loader, for every split.
+            process_df (Callable, optional): Function applied to the DataFrame of
+                every ID, for every split.
 
         """
 
@@ -1853,7 +1854,13 @@ class LoadersProcess:
         self.set_IDs(IDs=IDs)
 
     def run_process(self, write=True) -> None:
-        """For every ID, apply `df_function` attribute in parallel."""
+        """Process every input loader in parallel, with `process_loader`.
+
+        Args:
+            write (bool): If True, write the output loader after every split,
+                then its metadata. Default is True.
+
+        """
         with Parallel(n_jobs=len(self.input_loaders)) as parallel:
             parallel(
                 delayed(self.process_loader)(loader, write=write)
