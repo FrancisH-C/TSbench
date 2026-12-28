@@ -1026,11 +1026,14 @@ class TSloader:
         if self.autoload:
             self.load()
 
-    def get_filename(self, for_metadata: bool = False) -> str:
-        """Build the full file path for the current split or metadata.
+    def get_filename(
+        self, for_metadata: bool = False, split: Optional[str] = None
+    ) -> str:
+        """Build the full file path for a split or metadata.
 
         Args:
             for_metadata (bool): If True, return the metadata file path.
+            split (str, optional): The split, by default the current split.
 
         Returns:
             str: Absolute path to the Parquet file.
@@ -1040,7 +1043,9 @@ class TSloader:
             filename = "metadata.pqt"
             return self._append_path(filename)
 
-        filename = self.datatype + "-" + self.current_split + ".pqt"
+        if split is None:
+            split = self.current_split
+        filename = self.datatype + "-" + split + ".pqt"
         return self._append_path(filename)
 
     def load(self) -> pd.DataFrame:
@@ -1137,9 +1142,10 @@ class TSloader:
             rm_from_memory (bool, optional): If the data in memory should be
                 removed. Default is True.
             rm_from_metadata (bool, optional): If the datatype should also be removed
-                from metadata, in memory. Default is True.
-            rm_from_dataset (bool, optional): If the file of the current split should
-                be removed from disk. Default is True.
+                from metadata, in memory, and on disk with `rm_from_dataset`.
+                Default is True.
+            rm_from_dataset (bool, optional): If the files of the datatype, one per
+                split, should be removed from disk. Default is True.
 
         Raises:
             ValueError: If permission is not 'overwrite', or if removing from memory
@@ -1148,6 +1154,10 @@ class TSloader:
         """
         if self.permission != "overwrite":
             raise ValueError("To remove a datatype, you need 'overwrite' permission")
+        # Every split on disk, read before the datatype leaves the metadata
+        splits = {str(split) for split in self._metadata_entry("split_pattern")}
+        splits.add(self.current_split)
+
         if rm_from_memory:
             if self.df.empty:
                 raise ValueError("Trying to remove nonexistent datatype.")
@@ -1161,9 +1171,12 @@ class TSloader:
             self.metadata = self.metadata.drop(self.datatype)
 
         if rm_from_dataset and self.path is not None:
-            filename = self.get_filename()
-            if os.path.exists(filename):
-                os.remove(filename)
+            for split in sorted(splits):
+                filename = self.get_filename(split=split)
+                if os.path.exists(filename):
+                    os.remove(filename)
+            if rm_from_metadata:
+                self.write_metadata()
 
     def get_IDs(self, from_metadata=False) -> np.ndarray:
         """Return the unique IDs in the current datatype.
@@ -1472,11 +1485,14 @@ class LoaderTSdf(TSloader):
 class LoaderTSdfCSV(LoaderTSdf):
     """LoaderTSdf variant that reads and writes CSV files instead of Parquet."""
 
-    def get_filename(self, for_metadata: bool = False) -> str:
-        """Build the full file path for the current split or metadata.
+    def get_filename(
+        self, for_metadata: bool = False, split: Optional[str] = None
+    ) -> str:
+        """Build the full file path for a split or metadata.
 
         Args:
             for_metadata (bool): If True, return the metadata file path.
+            split (str, optional): The split, by default the current split.
 
         Returns:
             str: Absolute path to the CSV file.
@@ -1486,7 +1502,9 @@ class LoaderTSdfCSV(LoaderTSdf):
             filename = "metadata.csv"
             return self._append_path(filename)
 
-        filename = self.datatype + "-" + self.current_split + ".csv"
+        if split is None:
+            split = self.current_split
+        filename = self.datatype + "-" + split + ".csv"
         return self._append_path(filename)
 
     def load_metadata(self) -> pd.DataFrame:

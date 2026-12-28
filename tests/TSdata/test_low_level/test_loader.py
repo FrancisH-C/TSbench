@@ -235,6 +235,30 @@ def test_rm_datatype_in_memory():
     assert "x" not in loader.metadata.index
 
 
+@pytest.mark.parametrize("loader_class", [LoaderTSdf, LoaderTSdfCSV])
+def test_rm_datatype_removes_every_split(tmp_path, loader_class):
+    path = str(tmp_path)
+    for datatype, splits in [("x", ["s1", "s2"]), ("y", ["1"])]:
+        loader = loader_class(path=path, datatype=datatype, split_pattern=splits)
+        for split in splits:
+            loader.set_current_split(split)
+            loader.add_data(np.arange(3.0), ID="a")
+            loader.write()
+    extension = ".pqt" if loader_class is LoaderTSdf else ".csv"
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        name + extension for name in ["metadata", "x-s1", "x-s2", "y-1"]
+    )
+
+    loader = loader_class(path=path, datatype="x")
+    loader.set_current_split("s2")
+    loader.rm_datatype()
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        name + extension for name in ["metadata", "y-1"]
+    )
+    assert list(loader_class(path=path, datatype="y").list_datatypes()) == ["y"]
+
+
 def test_dataset_operations():
     path = "data/test_dataset_operations/"
     copy_path = "data/test_dataset_operations/copy/"
