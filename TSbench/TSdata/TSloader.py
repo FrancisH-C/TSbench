@@ -319,7 +319,10 @@ class TSloader:
         elif self.datatype not in self.metadata.index:
             # datatype = self.metadata.index.append(pd.Index([self.datatype]))
             # self.metadata = self.metadata.reindex(datatype, fill_value=np.array([]))
-            new_indices = self.metadata.index.append(pd.Index([self.datatype]))
+            # Keep the name of the index: LoaderTSdfCSV reads the metadata by it
+            new_indices = self.metadata.index.append(
+                pd.Index([self.datatype], name=self.metadata.index.name)
+            )
             self.metadata = self.metadata.reindex(new_indices)
             self.metadata.loc[self.datatype] = [
                 np.array([]) for _ in range(self.metadata.shape[1])

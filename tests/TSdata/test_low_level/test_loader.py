@@ -432,6 +432,19 @@ def test_loader_csv_reloads_what_it_writes(tmp_path):
     assert list(reloaded.metadata.at["x", "features"]) == ["feature"]
 
 
+def test_loader_csv_reloads_two_datatypes(tmp_path):
+    for datatype in ("x", "y"):
+        loader = LoaderTSdfCSV(path=str(tmp_path), datatype=datatype)
+        loader.add_data(np.arange(3.0), ID="a" + datatype)
+        loader.write()
+
+    reloaded = LoaderTSdfCSV(path=str(tmp_path), datatype="x")
+
+    assert list(reloaded.list_datatypes()) == ["x", "y"]
+    assert list(reloaded.metadata.at["y", "IDs"]) == ["ay"]
+    assert list(reloaded.get_IDs()) == ["ax"]
+
+
 def test_loader_csv_keeps_long_metadata(tmp_path):
     IDs = np.array([f"ID{i}" for i in range(1001)])
     loader = LoaderTSdfCSV(path=str(tmp_path), datatype="x")
