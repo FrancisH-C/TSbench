@@ -1160,7 +1160,7 @@ class TSloader:
         if rm_from_metadata:
             self.metadata = self.metadata.drop(self.datatype)
 
-        if rm_from_dataset:
+        if rm_from_dataset and self.path is not None:
             filename = self.get_filename()
             if os.path.exists(filename):
                 os.remove(filename)

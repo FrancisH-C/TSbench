@@ -225,6 +225,16 @@ def test_rm_datatype_from_disk_and_metadata_only(tmp_path):
     assert list(loader.get_IDs()) == ["a"]  # still in memory
 
 
+def test_rm_datatype_in_memory():
+    loader = LoaderTSdf(path=None, datatype="x")
+    loader.add_data(np.arange(3.0), ID="a")
+
+    loader.rm_datatype()
+
+    assert loader.df.empty
+    assert "x" not in loader.metadata.index
+
+
 def test_dataset_operations():
     path = "data/test_dataset_operations/"
     copy_path = "data/test_dataset_operations/copy/"
