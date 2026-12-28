@@ -62,6 +62,7 @@ class _TinyMLP(KerasModel):
 def test_kerasmodel_exported_and_subclass():
     """KerasModel is re-exported from TSmodels and is a ForecastingModel."""
     assert TSmodels.KerasModel is KerasModel
+    assert "KerasModel" in TSmodels.__all__
     assert issubclass(KerasModel, ForecastingModel)
 
 

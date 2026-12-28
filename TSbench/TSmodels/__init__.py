@@ -7,9 +7,6 @@ from TSbench.TSmodels.GARCH import DCC_GARCH, GARCH, VEC_GARCH, VEC_SPD_GARCH
 from TSbench.TSmodels.models import ForecastingModel, GeneratorModel, Model
 from TSbench.TSmodels.simple import Constant
 
-if importlib.util.find_spec("keras") is not None:
-    from TSbench.TSmodels.deep_learning import KerasModel
-
 # R is needed only to train or forecast: rpy2 and R are imported on first use
 from TSbench.TSmodels.R import rGARCH
 from TSbench.TSmodels.point_process import Deterministic, PointProcess
@@ -25,7 +22,12 @@ __all__ = [
     "Model",
     "rGARCH",
     "Constant",
-    "KerasModel",
     "Deterministic",
     "PointProcess",
 ]
+
+# KerasModel needs the optional keras package
+if importlib.util.find_spec("keras") is not None:
+    from TSbench.TSmodels.deep_learning import KerasModel
+
+    __all__ += ["KerasModel"]
