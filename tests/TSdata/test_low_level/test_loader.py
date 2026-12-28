@@ -193,6 +193,72 @@ def test_read_permission_without_metadata(tmp_path, in_memory):
     assert list(loader.get_split_pattern()) == ["1"]
 
 
+@pytest.mark.parametrize("permission", ["read", "write"])
+@pytest.mark.parametrize(
+    "rm_args",
+    [
+        {},
+        {"rm_from_memory": False},
+        {"rm_from_memory": False, "rm_from_metadata": False},
+    ],
+)
+def test_rm_datatype_needs_overwrite(tmp_path, permission, rm_args):
+    _dataset(str(tmp_path))
+    loader = LoaderTSdf(path=str(tmp_path), datatype="x", permission=permission)
+
+    with pytest.raises(ValueError, match="'overwrite'"):
+        loader.rm_datatype(**rm_args)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["metadata.pqt", "x-1.pqt"]
+    assert list(loader.metadata.index) == ["x"]
+    assert list(loader.get_IDs()) == ["a"]
+
+
+def test_rm_datatype_from_disk_and_metadata_only(tmp_path):
+    _dataset(str(tmp_path))
+    loader = LoaderTSdf(path=str(tmp_path), datatype="x", permission="overwrite")
+
+    loader.rm_datatype(rm_from_memory=False)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["metadata.pqt"]
+    assert "x" not in loader.metadata.index
+    assert list(loader.get_IDs()) == ["a"]  # still in memory
+
+
+def test_rm_datatype_in_memory():
+    loader = LoaderTSdf(path=None, datatype="x")
+    loader.add_data(np.arange(3.0), ID="a")
+
+    loader.rm_datatype()
+
+    assert loader.df.empty
+    assert "x" not in loader.metadata.index
+
+
+@pytest.mark.parametrize("loader_class", [LoaderTSdf, LoaderTSdfCSV])
+def test_rm_datatype_removes_every_split(tmp_path, loader_class):
+    path = str(tmp_path)
+    for datatype, splits in [("x", ["s1", "s2"]), ("y", ["1"])]:
+        loader = loader_class(path=path, datatype=datatype, split_pattern=splits)
+        for split in splits:
+            loader.set_current_split(split)
+            loader.add_data(np.arange(3.0), ID="a")
+            loader.write()
+    extension = ".pqt" if loader_class is LoaderTSdf else ".csv"
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        name + extension for name in ["metadata", "x-s1", "x-s2", "y-1"]
+    )
+
+    loader = loader_class(path=path, datatype="x")
+    loader.set_current_split("s2")
+    loader.rm_datatype()
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        name + extension for name in ["metadata", "y-1"]
+    )
+    assert list(loader_class(path=path, datatype="y").list_datatypes()) == ["y"]
+
+
 def test_dataset_operations():
     path = "data/test_dataset_operations/"
     copy_path = "data/test_dataset_operations/copy/"
@@ -398,6 +464,19 @@ def test_loader_csv_reloads_what_it_writes(tmp_path):
     assert list(reloaded.get_split_pattern()) == ["1"]
     assert list(reloaded.metadata.at["x", "IDs"]) == ["a", "b c"]
     assert list(reloaded.metadata.at["x", "features"]) == ["feature"]
+
+
+def test_loader_csv_reloads_two_datatypes(tmp_path):
+    for datatype in ("x", "y"):
+        loader = LoaderTSdfCSV(path=str(tmp_path), datatype=datatype)
+        loader.add_data(np.arange(3.0), ID="a" + datatype)
+        loader.write()
+
+    reloaded = LoaderTSdfCSV(path=str(tmp_path), datatype="x")
+
+    assert list(reloaded.list_datatypes()) == ["x", "y"]
+    assert list(reloaded.metadata.at["y", "IDs"]) == ["ay"]
+    assert list(reloaded.get_IDs()) == ["ax"]
 
 
 def test_loader_csv_keeps_long_metadata(tmp_path):

@@ -319,7 +319,10 @@ class TSloader:
         elif self.datatype not in self.metadata.index:
             # datatype = self.metadata.index.append(pd.Index([self.datatype]))
             # self.metadata = self.metadata.reindex(datatype, fill_value=np.array([]))
-            new_indices = self.metadata.index.append(pd.Index([self.datatype]))
+            # Keep the name of the index: LoaderTSdfCSV reads the metadata by it
+            new_indices = self.metadata.index.append(
+                pd.Index([self.datatype], name=self.metadata.index.name)
+            )
             self.metadata = self.metadata.reindex(new_indices)
             self.metadata.loc[self.datatype] = [
                 np.array([]) for _ in range(self.metadata.shape[1])
@@ -1023,11 +1026,14 @@ class TSloader:
         if self.autoload:
             self.load()
 
-    def get_filename(self, for_metadata: bool = False) -> str:
-        """Build the full file path for the current split or metadata.
+    def get_filename(
+        self, for_metadata: bool = False, split: Optional[str] = None
+    ) -> str:
+        """Build the full file path for a split or metadata.
 
         Args:
             for_metadata (bool): If True, return the metadata file path.
+            split (str, optional): The split, by default the current split.
 
         Returns:
             str: Absolute path to the Parquet file.
@@ -1037,7 +1043,9 @@ class TSloader:
             filename = "metadata.pqt"
             return self._append_path(filename)
 
-        filename = self.datatype + "-" + self.current_split + ".pqt"
+        if split is None:
+            split = self.current_split
+        filename = self.datatype + "-" + split + ".pqt"
         return self._append_path(filename)
 
     def load(self) -> pd.DataFrame:
@@ -1128,21 +1136,30 @@ class TSloader:
     ) -> None:
         """Remove datatatype's data.
 
+        Needs the 'overwrite' permission, whatever it removes.
+
         Args:
+            rm_from_memory (bool, optional): If the data in memory should be
+                removed. Default is True.
             rm_from_metadata (bool, optional): If the datatype should also be removed
-                from metadata. Default is True.
+                from metadata, in memory, and on disk with `rm_from_dataset`.
+                Default is True.
+            rm_from_dataset (bool, optional): If the files of the datatype, one per
+                split, should be removed from disk. Default is True.
 
         Raises:
-            ValueError: If permission is not overwrite or `self.path` is equal to
-                `new_path`.
+            ValueError: If permission is not 'overwrite', or if removing from memory
+                a datatype without data.
 
         """
+        if self.permission != "overwrite":
+            raise ValueError("To remove a datatype, you need 'overwrite' permission")
+        # Every split on disk, read before the datatype leaves the metadata
+        splits = {str(split) for split in self._metadata_entry("split_pattern")}
+        splits.add(self.current_split)
+
         if rm_from_memory:
-            if self.permission != "overwrite":
-                raise ValueError(
-                    "To remove a datatype, you need 'overwrite' permission"
-                )
-            elif self.df.empty:
+            if self.df.empty:
                 raise ValueError("Trying to remove nonexistent datatype.")
             self.df = pd.DataFrame(
                 index=pd.MultiIndex.from_arrays(
@@ -1153,10 +1170,13 @@ class TSloader:
         if rm_from_metadata:
             self.metadata = self.metadata.drop(self.datatype)
 
-        if rm_from_dataset:
-            filename = self.get_filename()
-            if os.path.exists(filename):
-                os.remove(filename)
+        if rm_from_dataset and self.path is not None:
+            for split in sorted(splits):
+                filename = self.get_filename(split=split)
+                if os.path.exists(filename):
+                    os.remove(filename)
+            if rm_from_metadata:
+                self.write_metadata()
 
     def get_IDs(self, from_metadata=False) -> np.ndarray:
         """Return the unique IDs in the current datatype.
@@ -1465,11 +1485,14 @@ class LoaderTSdf(TSloader):
 class LoaderTSdfCSV(LoaderTSdf):
     """LoaderTSdf variant that reads and writes CSV files instead of Parquet."""
 
-    def get_filename(self, for_metadata: bool = False) -> str:
-        """Build the full file path for the current split or metadata.
+    def get_filename(
+        self, for_metadata: bool = False, split: Optional[str] = None
+    ) -> str:
+        """Build the full file path for a split or metadata.
 
         Args:
             for_metadata (bool): If True, return the metadata file path.
+            split (str, optional): The split, by default the current split.
 
         Returns:
             str: Absolute path to the CSV file.
@@ -1479,7 +1502,9 @@ class LoaderTSdfCSV(LoaderTSdf):
             filename = "metadata.csv"
             return self._append_path(filename)
 
-        filename = self.datatype + "-" + self.current_split + ".csv"
+        if split is None:
+            split = self.current_split
+        filename = self.datatype + "-" + split + ".csv"
         return self._append_path(filename)
 
     def load_metadata(self) -> pd.DataFrame:
