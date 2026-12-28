@@ -63,6 +63,21 @@ def test_default_bins_put_no_move_in_the_middle(number_of_bins):
     assert _classes([0.0], number_of_bins=number_of_bins) == [number_of_bins // 2]
 
 
+@pytest.mark.parametrize("tick", [1e-4, 0.01, 1.0, 25.0])
+@pytest.mark.parametrize("number_of_bins", [3, 4, 5])
+def test_tick_scales_the_default_bins(tick, number_of_bins):
+    moves = HALF_TICK * np.arange(-5, 6)
+    assert _classes(
+        moves * tick / 0.005, number_of_bins=number_of_bins, tick=tick
+    ) == _classes(moves, number_of_bins=number_of_bins)
+
+
+@pytest.mark.parametrize("tick", [0.0, -0.005, np.nan])
+def test_tick_must_be_positive(tick):
+    with pytest.raises(ValueError, match="tick must be positive"):
+        regression_to_classification(np.array([0.0]), tick=tick)
+
+
 def test_given_bins_set_the_number_of_bins():
     one_hot = regression_to_classification(
         np.array([-1.0, 0.0, 0.5, 2.0]),
