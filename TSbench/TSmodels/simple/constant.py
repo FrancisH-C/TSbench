@@ -30,13 +30,17 @@ class Constant(Model):
     def generate(
         self, N: int, reset_timestamp: bool = True, collision: str = "overwrite"
     ) -> AnyData:
-        """Generate `T` values using Constant.
+        """Generate `N` observations equal to the constants.
 
         Args:
-            T (int): Number of observations to generate.
+            N (int): Number of observations to generate.
+            reset_timestamp (bool): Whether the timestamps start at 0 (default)
+                or after the last timestamp of the model's data.
+            collision (str): What to do with the model's data, as in
+                `TSloader.add_data`. The default, 'overwrite', replaces it.
 
         Returns:
-            np.ndarray: returns
+            AnyData: The data of the model, which holds the generated series.
 
         """
         return self.set_data(
@@ -46,7 +50,7 @@ class Constant(Model):
         )
 
     def train(self) -> "Constant":
-        """Train model using `data` as the trainning set.
+        """Train the model on the data it holds.
 
         The constant of each dimension is the mean of its observations.
 
@@ -74,17 +78,17 @@ class Constant(Model):
         reset_timestamp: bool = False,
         collision: str = "overwrite",
     ) -> AnyData:
-        """Forecast a data.
-
-        Knowing `data` forecast `T` values.
+        """Forecast `T` observations equal to the constants.
 
         Args:
-            data (np.ndarray): Input data.
-            T (int): Number of forward forecast.
+            T (int): Number of observations to forecast.
+            reset_timestamp (bool): Whether the timestamps start at 0 or after
+                the last timestamp of the model's data (default).
+            collision (str): What to do with the model's data, as in
+                `TSloader.add_data`. The default, 'overwrite', replaces it.
 
         Returns:
-            dict[str, np.ndarray]: Possible {key :value} outputs
-                - {"returns" : np.ndarray of returns}
+            AnyData: The data of the model, which holds the `T` forecasts.
         """
         return self.set_data(
             data=self.constant * np.ones((T, self.dim)),
