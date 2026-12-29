@@ -91,7 +91,7 @@ class Corr_mat:
         method: Optional[Union[str, Callable[..., np.ndarray]]] = None,
         **method_args,
     ) -> None:
-        """A method takes **method_args and returns a well-define correlation matrix.
+        """Set the method that returns a correlation matrix from ``**method_args``.
 
         Args:
             method ({"uncorrelated", "random", "const", "specific_corr"}, optional):

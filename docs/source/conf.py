@@ -10,10 +10,19 @@
 # add these directories to sys.path here. If the directory is relative to the
 # documentation root, use os.path.abspath to make it absolute, like shown here.
 #
+import importlib.machinery
+import importlib.util
 import os
 import sys
+import types
 
 sys.path.insert(0, os.path.abspath("../.."))
+
+# KerasModel needs keras, which the docs do not install, but uses it only in its
+# methods: a stand-in module lets TSbench import it, so that it gets a page.
+if importlib.util.find_spec("keras") is None:
+    sys.modules["keras"] = types.ModuleType("keras")
+    sys.modules["keras"].__spec__ = importlib.machinery.ModuleSpec("keras", None)
 
 
 # -- Project information -----------------------------------------------------

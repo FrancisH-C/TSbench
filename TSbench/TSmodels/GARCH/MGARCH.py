@@ -244,9 +244,9 @@ class DCC_GARCH(GeneratorModel):
 
     Args:
         update_rule (Callable[...,int], optional): How to update the correlation matrix
-             at each timestep. Default is `self.DCCE`.
+            at each timestep. Default is `self.DCCE`.
         univariate (list[GARCH], optional): List of `self.dim` GARCH-type model used to
-             generate the univariate variance. Default is to have a list of
+            generate the univariate variance. Default is to have a list of
             `self.dim` `GARCH` model.
         R (np.ndarray, optional): A correlation matrix. Default is the identity matrix.
         **model_args: Arguments for `Model`. Possible keywords are `dim`, `lag`
