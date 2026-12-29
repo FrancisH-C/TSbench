@@ -74,6 +74,8 @@ config = ExperimentConfig(
         models=[dgp],
         params={"N": N},
         # id_wise=False,           # generate once per ID instead of once total
+        # replications=1,          # independent series per model (Monte Carlo)
+        # seed=None,               # seed of the replications (None = models' own rg)
         # input_loaders_params={}, # extra kwargs forwarded to input_loader.get_df
     ),
     train=Stage(

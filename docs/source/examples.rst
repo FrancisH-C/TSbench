@@ -9,6 +9,7 @@ shape, and :doc:`more` for how data is stored). Run them with ``python``:
 
    python examples/experiments/minimal.py     # generate a series, then forecast it
    python examples/experiments/benchmark.py   # score forecasters against a known DGP
+   python examples/experiments/monte_carlo.py # the same, over many replications of the DGP
    python examples/experiments/template.py    # annotated full template (every config knob)
 
 ``minimal.py`` — generate, then forecast
@@ -27,6 +28,18 @@ series, and score a Constant baseline and an ARMA forecaster against the actual
 values with MAE / RMSE.
 
 .. literalinclude:: ../../examples/experiments/benchmark.py
+   :language: python
+
+``monte_carlo.py`` — replications of the DGP
+----------------------------------------------------
+
+Draw 50 independent series from an ARMA(2,1) process, score a Constant
+baseline, an ARMA(2,1) and a misspecified AR(1) on each of them, and summarize
+the metrics over the replications. Comparing the forecasters replication by
+replication, from ``Experiment.results_frame()``, is more precise than comparing
+their means.
+
+.. literalinclude:: ../../examples/experiments/monte_carlo.py
    :language: python
 
 ``template.py`` — every config knob

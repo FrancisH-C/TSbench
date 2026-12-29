@@ -229,3 +229,33 @@ explicit flags (e.g. ``run(generate=True)``) to run a subset. The only path the
 experiment reads or writes is the dataset directory named in ``General`` (see
 :doc:`more` for how data is stored). For complete, runnable scripts, see
 :doc:`examples`.
+
+Monte Carlo replications
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+A metric computed on one generated series depends on that draw. With
+``replications``, every model of the generate stage draws that many independent
+series, and every forecaster is trained, run and scored on each of them:
+
+.. code:: python
+
+   config = ExperimentConfig(
+       general=General(data_path="data/exp/"),
+       generate=Stage(models=[model], params={"N": 100}, replications=200, seed=1),
+       train=Stage(models=[model], input_loaders_params={"end_index": 80}),
+       forecast=Stage(
+           models=[model], params={"T": 20}, input_loaders_params={"end_index": 80}
+       ),
+       output=Output(metrics=[mae, rmse]),
+   )
+
+   exp = Experiment(config)
+   exp.run()
+   exp.summary()          # n, mean, std and standard error of each metric
+   exp.results_frame()    # one row per replication, model and metric
+
+Replication ``k`` of a series is stored under the ID ``f"{ID}_rep{k}"``. With a
+``seed``, it draws from a generator seeded from the seed, the ID of the series
+and ``k``: it is the same whatever the number of replications, the other models
+or the order in which they run. Without a seed, the replications follow one
+another in the generator of each model.
