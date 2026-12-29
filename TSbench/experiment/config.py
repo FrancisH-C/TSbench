@@ -155,6 +155,19 @@ class Stage:
         id_wise: Generate once per ID of the dataset (generation stage
             only), from that ID's data. The series is stored under the ID
             ``f"{ID}_{model}"``.
+        replications: Number of independent series that each model generates
+            (generation stage only): the Monte Carlo replications of the
+            data-generating process. With more than one, replication ``k`` of
+            a series is stored under the ID ``f"{ID}_rep{k}"``, with ``k``
+            zero-padded, where ``ID`` is the ID of the series without
+            replications. Default is 1.
+        seed: Seed of the generation (generation stage only). Replication
+            ``k`` of a series draws from a generator seeded from ``seed``, the
+            ID of the series and ``k``, so that it depends neither on the other
+            models, nor on the number of replications, nor on the order in
+            which they run. ``None`` (default) keeps the generators of the
+            models: the replications follow one another in each model's
+            stream, reproducible when that generator is seeded.
         rolling: List of :class:`RollingWindow` levels (training stage only).
             **The order of the list is the order of nesting**: the first entry
             is the outermost roll, and each later entry rolls within the test
@@ -168,6 +181,8 @@ class Stage:
     input_loaders_params: dict = field(default_factory=dict)
     id_wise: bool = False
     rolling: Optional[list[RollingWindow]] = None
+    replications: int = 1
+    seed: Optional[int] = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.models, list):
@@ -182,6 +197,18 @@ class Stage:
                 )
             if not all(isinstance(r, RollingWindow) for r in self.rolling):
                 raise ValueError("Stage.rolling entries must be RollingWindow.")
+        if (
+            not isinstance(self.replications, int)
+            or isinstance(self.replications, bool)
+            or self.replications < 1
+        ):
+            raise ValueError("Stage.replications must be an integer >= 1.")
+        if self.seed is not None and (
+            not isinstance(self.seed, int)
+            or isinstance(self.seed, bool)
+            or self.seed < 0
+        ):
+            raise ValueError("Stage.seed must be None or an integer >= 0.")
 
 
 @dataclass
@@ -260,6 +287,13 @@ class ExperimentConfig:
     run_process: Optional[Process] = None
 
     def __post_init__(self) -> None:
+        for name in ("train", "forecast"):
+            stage = getattr(self, name)
+            if stage.replications != 1 or stage.seed is not None:
+                raise ValueError(
+                    "replications and seed apply to the generate stage only, "
+                    f"not to the {name} stage."
+                )
         rolling = self.train.rolling
         if (
             rolling is not None
