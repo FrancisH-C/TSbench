@@ -1,8 +1,10 @@
+import itertools
 import re
 import zlib
 
 from TSbench.TSdata.TSloader import LoaderTSdf, LoadersProcess
 from TSbench.experiment.config import ExperimentConfig
+from TSbench.metrics.comparison import diebold_mariano
 import numpy as np
 import pandas as pd
 from numpy.random import PCG64, Generator
@@ -608,17 +610,7 @@ class Experiment:
         if df is None or df.empty:
             return {}
 
-        features = df.columns.tolist() if hasattr(df, "columns") else []
-        # (forecast feature, base feature, model name) for every forecast
-        model_names = list(dict.fromkeys(str(m) for m in self.forecast.models))
-        pairs = []
-        for ff in features:
-            for model_name in model_names:
-                suffix = "_" + model_name
-                base = ff[: -len(suffix)]
-                if ff.endswith(suffix) and base in features:
-                    pairs.append((ff, base, model_name))
-                    break
+        pairs = self._forecast_features(df)
 
         for ID in np.unique(df.index.get_level_values("ID")):
             results[ID] = {}
@@ -634,6 +626,28 @@ class Experiment:
                     results[ID][model_name] = metric_results
 
         return results
+
+    def _forecast_features(self, df):
+        """The forecast features of ``df``, with what they forecast.
+
+        Returns:
+            list: ``(forecast feature, base feature, model name)`` for every
+            feature of ``df`` named ``f"{base}_{model}"``, where ``base`` is
+            a feature of ``df`` and ``model`` the name of a model of the
+            forecast stage.
+
+        """
+        features = df.columns.tolist() if hasattr(df, "columns") else []
+        model_names = list(dict.fromkeys(str(m) for m in self.forecast.models))
+        pairs = []
+        for ff in features:
+            for model_name in model_names:
+                suffix = "_" + model_name
+                base = ff[: -len(suffix)]
+                if ff.endswith(suffix) and base in features:
+                    pairs.append((ff, base, model_name))
+                    break
+        return pairs
 
     def _output_df(self):
         """Return the output data, every split of it.
@@ -708,6 +722,126 @@ class Experiment:
         summary = values.agg(n="count", mean="mean", std="std")
         summary["se"] = summary["std"] / np.sqrt(summary["n"])
         return summary
+
+    def diebold_mariano(
+        self,
+        loss="squared",
+        h=1,
+        alternative="two-sided",
+        small_sample=True,
+        variance="acf",
+        baseline=None,
+    ):
+        """Diebold-Mariano tests between the models of the forecast stage.
+
+        For each ID and feature of the output data, every pair of models that
+        forecast that feature is tested with
+        `TSbench.metrics.diebold_mariano`, on the timestamps where the actual
+        values and both forecasts are known. With several dimensions, the loss
+        at a timestamp is the mean of the losses of its dimensions.
+
+        The test assumes that every forecast is made ``h`` steps ahead. With a
+        rolling window on the timestamp axis that forecasts one timestamp at a
+        time (``test_size=1``), every forecast is one step ahead: ``h=1``.
+        Without a rolling window, the forecasts are the steps ``1, ..., T``
+        from a single origin, which do not share a horizon.
+
+        With replications (see ``Stage.replications``), every replication is
+        tested. The share of replications whose p-value is below a level
+        estimates how often the test rejects: its size, when the forecasts are
+        equally accurate, or its power.
+
+        Args:
+            loss: ``"squared"`` (default), ``"absolute"``, or a function of
+                ``(y_true, y_pred)`` that returns the loss of each value.
+            h: The forecast horizon. Default is 1.
+            alternative: ``"two-sided"`` (default), ``"less"``, the
+                alternative that ``model_1`` is more accurate, or
+                ``"greater"``, that it is less accurate.
+            small_sample: Use the correction of Harvey, Leybourne and Newbold
+                (1997). Default is True.
+            variance: ``"acf"`` (default) or ``"bartlett"``: the weights of
+                the autocovariances of the loss differential.
+            baseline: The name of a model of the forecast stage. If given,
+                every other model is tested against it, as ``model_1``, with
+                the baseline as ``model_2``. Default is None: every pair, in
+                the order of the forecast stage.
+
+        Returns:
+            pd.DataFrame: One row per ID, feature and pair of models, with the
+            columns ``series``, ``replication`` and ``ID`` (as in
+            ``results_frame``), ``feature``, ``model_1``, ``model_2``, ``n``
+            (the number of timestamps), ``mean_difference`` (the mean loss of
+            ``model_1`` minus that of ``model_2``), ``statistic`` and
+            ``p_value``. The statistic and the p-value are NaN when ``n`` is
+            not larger than ``h``, or the loss differential is constant.
+
+        Raises:
+            ValueError: If ``baseline`` is not a model of the forecast stage.
+
+        """
+        model_names = list(dict.fromkeys(str(m) for m in self.forecast.models))
+        if baseline is None:
+            model_pairs = list(itertools.combinations(model_names, 2))
+        elif str(baseline) in model_names:
+            model_pairs = [
+                (name, str(baseline))
+                for name in model_names
+                if name != str(baseline)
+            ]
+        else:
+            raise ValueError(
+                f"baseline must be a model of the forecast stage, one of "
+                f"{model_names}, not {baseline!r}."
+            )
+        columns = [
+            "series", "replication", "ID", "feature", "model_1", "model_2",
+            "n", "mean_difference", "statistic", "p_value",
+        ]
+        try:
+            df = self._output_df()
+        except Exception:
+            return pd.DataFrame(columns=columns)
+        if df is None or df.empty:
+            return pd.DataFrame(columns=columns)
+
+        forecasts = {}
+        for ff, base, model_name in self._forecast_features(df):
+            forecasts.setdefault(base, {})[model_name] = ff
+
+        rows = []
+        for ID in np.unique(df.index.get_level_values("ID")):
+            id_df = df.xs(ID, level="ID")
+            series, replication = self._split_replication_ID(ID)
+            for base, per_model in forecasts.items():
+                for model_1, model_2 in model_pairs:
+                    if model_1 not in per_model or model_2 not in per_model:
+                        continue
+                    # one row per timestamp, one column per dimension
+                    wide = id_df[
+                        [base, per_model[model_1], per_model[model_2]]
+                    ].unstack("dim")
+                    y_true = wide[base].to_numpy(dtype=float)
+                    y_pred_1 = wide[per_model[model_1]].to_numpy(dtype=float)
+                    y_pred_2 = wide[per_model[model_2]].to_numpy(dtype=float)
+                    known = ~np.isnan(y_true + y_pred_1 + y_pred_2).any(axis=1)
+                    n = int(known.sum())
+                    if n == 0:
+                        continue
+                    if n > h:
+                        result = diebold_mariano(
+                            y_true[known], y_pred_1[known], y_pred_2[known],
+                            loss=loss, h=h, alternative=alternative,
+                            small_sample=small_sample, variance=variance,
+                        )
+                        statistic, p_value, mean_difference, n = result
+                    else:
+                        statistic = p_value = mean_difference = np.nan
+                    rows.append((
+                        series, replication, ID, base, model_1, model_2, n,
+                        mean_difference, statistic, p_value,
+                    ))
+        return pd.DataFrame(rows, columns=columns)
 
     def get_output_loader(self):
         """Return the output loader containing experiment results."""
