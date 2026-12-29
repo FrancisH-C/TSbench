@@ -11,10 +11,10 @@ TSbench enables a unified *generate-and-benchmark* workflow where models serve a
 
 **Key features:**
 
-- **Dual generate/forecast models** — the same model (ARMA, GARCH, etc.) generates synthetic data *and* forecasts it, enabling evaluation where the true DGP is known
-- **Multivariate GARCH family** — VEC-GARCH, VEC-SPD-GARCH, and DCC-GARCH implementations rare in the Python ecosystem
+- **Dual generate/forecast models** — the same model (ARMA, Constant) generates synthetic data *and* forecasts it, enabling evaluation where the true DGP is known. The GARCH models only generate, and rGARCH and the Keras models only forecast
+- **Multivariate GARCH family** — VEC-GARCH, VEC-SPD-GARCH, and DCC-GARCH generators, rare in the Python ecosystem
 - **Structured time series storage** — `(ID, timestamp, dim)` MultiIndex Parquet-backed data layer with metadata tracking
-- **Cross-language integration** — R model wrappers (rGARCH via rpy2) for direct Python/R comparison
+- **Cross-language integration** — R model wrappers (rGARCH, with R's rugarch, through rpy2 or Rscript) for direct Python/R comparison
 - **Reproducible experiments** — seeded RNG (PCG64), configurable pipeline, parallel processing via joblib
 
 ## Quick Start
