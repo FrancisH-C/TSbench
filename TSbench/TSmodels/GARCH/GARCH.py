@@ -127,11 +127,14 @@ class GARCH(GeneratorModel):
 
         Args:
             N (int): Number of observations to generate.
+            reset_timestamp (bool): Whether the timestamps start at 0 (default)
+                or after the last timestamp of the model's data.
+            collision (str): What to do with the model's data, as in
+                `TSloader.add_data`. The default, 'overwrite', replaces it.
 
         Returns:
-            dict[str, np.ndarray] : {key :value} outputs
-                - {"returns"  : np.ndarray of returns}
-                - {"vol"  : np.ndarray of vol (conditional standard deviation)}.
+            AnyData: The data of the model, which holds the generated series: the
+                returns and their conditional standard deviation, "vol".
         """
         epsilon = np.zeros((N, self.dim))
         h = np.zeros((N, self.dim))  # conditional variance

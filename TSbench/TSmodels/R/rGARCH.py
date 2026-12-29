@@ -144,10 +144,15 @@ class rGARCH(ForecastingModel):
         standard deviation follows the variance recursion.
 
         Args:
-            T (int): Number of forward forecasts.
+            T (int): Number of observations to forecast.
+            reset_timestamp (bool): Whether the timestamps start at 0 or after
+                the last timestamp of the model's data (default).
+            collision (str): What to do with the model's data, as in
+                `TSloader.add_data`. The default, 'overwrite', replaces it.
 
         Returns:
-            AnyData: The forecasts, with the features `feature_label`.
+            AnyData: The data of the model, which holds the `T` forecasts, with
+                the features `feature_label`.
 
         Raises:
             ValueError: If the model has no parameters, from `train` or `coef`.

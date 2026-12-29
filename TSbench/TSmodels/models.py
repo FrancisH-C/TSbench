@@ -31,12 +31,20 @@ class BaseModel:
     Args:
         loader (TSloader, optional): Where the model keeps its data. Default is
             a loader that keeps it in memory.
+        name (str, optional): Name of the model, under which it keeps its data.
+            Default is the name of its class, with "-" for "_".
         dim (int): Dimension of the model. Default is 1.
-        lag (int, optional): How much lag should the model use.
-        corr_mat (Corr_at, optional): A way to manipulate correlation
-            matrices for the model. See Corr_mat for more info for how to
-            se this parameter. Default is an identity correlation matrix.
-        mat (np.ndarray, optional): A matrix to transform as Corr_mat.
+        lag (int): How much lag the model uses. Default is 1.
+        rg (Generator, optional): Random generator. Default is a new
+            `Generator(PCG64())`.
+        corr_mat (np.ndarray, optional): Correlation matrix of the noise between
+            dimensions, kept as a `Corr_mat`. Default is the identity.
+        point_process (PointProcess, optional): Generates the timestamps.
+            Default is `Deterministic`: 0, 1, 2, ...
+        dim_label (np.ndarray, optional): Names of the dimensions. Default is
+            "0", "1", ...
+        feature_label (np.ndarray, optional): Name of the feature, a single one.
+            Default is ["returns"].
 
     """
 
@@ -235,13 +243,6 @@ class BaseModel:
                 model's `feature_label`.
             collision (str, optional): See `TSloader.add_data`.
 
-        model.data (list[np.ndarray]): Every list entry (of type
-            np.ndarray) is a feature with dimension T \times self.dim.
-            The list is length is the length of the features.
-
-            i.e.
-                    len(data) == len(feature).
-                    [len(data[i]) == T for i in range(len(data))]
         """
         ## record with ID and feature_label from the model (used for generated data)
         data = self.get_data()
@@ -363,13 +364,13 @@ class BaseModel:
 
 
 class GeneratorModel(BaseModel):
-    """Model use to generate timeseries.
+    """Model used to generate timeseries.
 
     For model generating outputs.
 
     Args:
-        **model_args: Arguments for `models` `Model`.
-            Possible keywords are `dim`, `lag` and `corr_mat`.
+        **model_args: Arguments for `BaseModel`, such as `dim`, `lag` and
+            `corr_mat`.
 
     """
 
@@ -384,25 +385,29 @@ class GeneratorModel(BaseModel):
     def generate(
         self, N: int, reset_timestamp: bool = True, collision: str = "overwrite"
     ) -> AnyData:
-        """Generate `T` values using Model.
+        """Generate `N` observations.
 
         Args:
-            T (int): Number of observations to generate.
+            N (int): Number of observations to generate.
+            reset_timestamp (bool): Whether the timestamps start at 0 (default)
+                or after the last timestamp of the model's data.
+            collision (str): What to do with the model's data, as in
+                `TSloader.add_data`. The default, 'overwrite', replaces it.
 
         Returns:
-            np.ndarray: data
+            AnyData: The data of the model, which holds the generated series.
         """
         pass
 
 
 class ForecastingModel(BaseModel):
-    """Model use to generate timeseries.
+    """Model used to forecast timeseries.
 
     For all model forecasting timeseries.
 
     Args:
-        **model_args: Arguments for `models` `Model`.
-            Possible keywords are `dim`, `lag` and `corr_mat`.
+        **model_args: Arguments for `BaseModel`, such as `dim`, `lag` and
+            `corr_mat`.
 
     """
 
@@ -411,13 +416,10 @@ class ForecastingModel(BaseModel):
 
     @abstractmethod
     def train(self) -> "BaseModel":
-        """Train model using `state` as the trainning set.
-
-        Args:
-            data (np.ndarray): Input data.
+        """Train the model on the data it holds.
 
         Returns:
-            Model: Trained model.
+            BaseModel: The model, trained.
 
         """
         pass
@@ -429,19 +431,17 @@ class ForecastingModel(BaseModel):
         reset_timestamp: bool = False,
         collision: str = "overwrite",
     ) -> AnyData:
-        """Forecast a timeseries.
-
-        Knowing `series` from `start_index`, set self.timeseries to `T`
-        forecast values.
+        """Forecast `T` observations after the data the model holds.
 
         Args:
-            data (np.ndarray): Input data.
-            T (int): Number of forward forecast.
+            T (int): Number of observations to forecast.
+            reset_timestamp (bool): Whether the timestamps start at 0 or after
+                the last timestamp of the model's data (default).
+            collision (str): What to do with the model's data, as in
+                `TSloader.add_data`. The default, 'overwrite', replaces it.
 
         Returns:
-            dict[str, np.ndarray]: Possible {key :value} outputs
-                - {"returns" : .ndarray of returns}
-                - {"vol" : np.ndarray of vol}.
+            AnyData: The data of the model, which holds the `T` forecasts.
         """
         pass
 
@@ -490,8 +490,8 @@ class Model(GeneratorModel, ForecastingModel):
     For model generating outputs and forecasting data.
 
     Args:
-        **model_args: Arguments for `models` `Model`.
-            Possible keywords are `dim`, `lag` and `corr_mat`.
+        **model_args: Arguments for `BaseModel`, such as `dim`, `lag` and
+            `corr_mat`.
     """
 
     def __init__(self, **model_args) -> None:

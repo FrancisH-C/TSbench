@@ -47,6 +47,8 @@ class Corr_mat:
         Args:
             mat (np.ndarray, optional): An already defined correlation matrix.
                 Default is None.
+            rg (Generator, optional): Random generator of the "random" method.
+                Default is a new `Generator(PCG64())`.
             dim (int, optional): The corralation matrix is `dim` by `dim`. If `mat` is
                 defined, it uses it to defined its dimension.
             method ({"uncorrelated", "random", "const", "specific_corr"}, optional):
@@ -91,7 +93,7 @@ class Corr_mat:
         method: Optional[Union[str, Callable[..., np.ndarray]]] = None,
         **method_args,
     ) -> None:
-        """A method takes **method_args and returns a well-define correlation matrix.
+        """Set the method that returns a correlation matrix from ``**method_args``.
 
         Args:
             method ({"uncorrelated", "random", "const", "specific_corr"}, optional):
@@ -119,11 +121,7 @@ class Corr_mat:
         self.method_args = method_args
 
     def set_mat(self) -> None:
-        """Set new correlation matrix using `self.mat`.
-
-        Args:
-            **kwargs: keyword arguments used in `self.method`.
-        """
+        """Set a new correlation matrix with `self.method` and `self.method_args`."""
         self.mat = self.method(**self.method_args)
 
     def is_corr_mat(self) -> bool:

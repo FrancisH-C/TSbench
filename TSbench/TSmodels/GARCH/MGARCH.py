@@ -99,11 +99,13 @@ class VEC_GARCH(GARCH):
 
         Args:
             N (int): Number of observations to generate.
+            reset_timestamp (bool): Whether the timestamps start at 0 (default)
+                or after the last timestamp of the model's data.
+            collision (str): What to do with the model's data, as in
+                `TSloader.add_data`. The default, 'overwrite', replaces it.
 
         Returns:
-            dict[str, np.ndarray] : {key :value} outputs
-                - {"returns"  : np.ndarray of returns}
-                - {"vol"  : np.ndarray of vol}.
+            AnyData: The data of the model, which holds the generated series.
         """
         # initialization
         epsilon = np.zeros((N, self.dim))
@@ -190,11 +192,15 @@ class VEC_SPD_GARCH(VEC_GARCH):
 
         Args:
             N (int): Number of observations to generate.
+            reset_timestamp (bool): Whether the timestamps start at 0 (default)
+                or after the last timestamp of the model's data.
+            collision (str): What to do with the model's data, as in
+                `TSloader.add_data`. The default, 'overwrite', replaces it.
+            verbose (bool): Whether to print how many times the diagonal was
+                translated. Default is False.
 
         Returns:
-            dict[str, np.ndarray] : {key :value} outputs :
-                - {"returns"  : np.ndarray of returns}
-                - {"vol"  : np.ndarray of vol}
+            AnyData: The data of the model, which holds the generated series.
         """
         # initialization
         epsilon = np.zeros((N, self.dim))
@@ -244,11 +250,15 @@ class DCC_GARCH(GeneratorModel):
 
     Args:
         update_rule (Callable[...,int], optional): How to update the correlation matrix
-             at each timestep. Default is `self.DCCE`.
+            at each timestep. Default is `self.DCCE`.
         univariate (list[GARCH], optional): List of `self.dim` GARCH-type model used to
-             generate the univariate variance. Default is to have a list of
+            generate the univariate variance. Default is to have a list of
             `self.dim` `GARCH` model.
         R (np.ndarray, optional): A correlation matrix. Default is the identity matrix.
+        theta1 (float): Weight of the correlation of the latest standardized
+            returns in the update of the correlation matrix. Default is 0.05.
+        theta2 (float): Weight of the previous correlation matrix in that
+            update. Default is 0.05.
         **model_args: Arguments for `Model`. Possible keywords are `dim`, `lag`
             and `corr`.
     """
@@ -291,11 +301,13 @@ class DCC_GARCH(GeneratorModel):
 
         Args:
             N (int): Number of observations to generate.
+            reset_timestamp (bool): Whether the timestamps start at 0 (default)
+                or after the last timestamp of the model's data.
+            collision (str): What to do with the model's data, as in
+                `TSloader.add_data`. The default, 'overwrite', replaces it.
 
         Returns:
-            dict[str, np.ndarray]: {key :value} outputs
-                - {"returns"  : np.ndarray of returns}
-                - {"vol"  : np.ndarray of vol}.
+            AnyData: The data of the model, which holds the generated series.
         """
         # initialization
         epsilon = np.zeros((N, self.dim))
@@ -348,7 +360,11 @@ class DCC_GARCH(GeneratorModel):
             z (np.ndarray): Returns divided by their conditional standard
                 deviation, one row per dimension.
             R0 (np.ndarray): Initial correlation matrix.
-            t (np.ndarray): The current time.
+            t (int): The current time.
+            theta1 (float): Weight of the correlation of the latest
+                standardized returns. Default is 0.05.
+            theta2 (float): Weight of the previous correlation matrix. Default
+                is 0.05.
 
         """
         m = 2

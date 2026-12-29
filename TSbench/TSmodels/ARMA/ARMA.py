@@ -34,9 +34,9 @@ class ARMA(Model):
             noise between dimensions.
 
     Examples:
-        >>> from TSbench.models import ARMA
-        >>> arma_model = ARMA(lag=2, dim=2)
-        >>> arma_model.generate(T)
+        >>> from TSbench.TSmodels import ARMA
+        >>> model = ARMA(ar=[1, -0.75, 0.25], ma=[1, 0.3])
+        >>> model.generate(100)
 
     """
 
@@ -124,9 +124,13 @@ class ARMA(Model):
 
         Args:
             N (int): Number of observations to generate.
+            reset_timestamp (bool): Whether the timestamps start at 0 (default)
+                or after the last timestamp of the model's data.
+            collision (str): What to do with the model's data, as in
+                `TSloader.add_data`. The default, 'overwrite', replaces it.
 
         Returns:
-            np.ndarray: returns
+            AnyData: The data of the model, which holds the generated series.
         """
         x = np.zeros((self.dim, N))
 
@@ -254,13 +258,10 @@ class ARMA(Model):
         return params
 
     def train(self) -> "ARMA":
-        """Train model using `series` as the trainning set.
-
-        Args:
-            series (np.ndarray): Input series.
+        """Estimate the parameters on the data the model holds, with statsmodels.
 
         Returns:
-            Model: Trained ARMA model.
+            ARMA: The model, trained.
 
         """
         # statsmodels warns about convergence and parameters: silenced here only
@@ -288,23 +289,19 @@ class ARMA(Model):
         reset_timestamp: bool = False,
         collision: str = "overwrite",
     ) -> AnyData:
-        """Forecast a timeseries.
+        """Forecast `T` observations after the data the model holds.
 
-        Knowing `series` from `start_index`, set self.data to `T`
-        forecast values.
+        The trained parameters are applied to the data the model holds now.
 
         Args:
-            series (np.ndarray): Input series.
-            start_index (int): Index corresponding to the series.
-                starting point in a rolling forecast. E.g. With a 100 rate
-                rolling window. `start_index` will increment by a 100 on
-                every "roll".
-            T (int): Number of forward forecast.
+            T (int): Number of observations to forecast.
+            reset_timestamp (bool): Whether the timestamps start at 0 or after
+                the last timestamp of the model's data (default).
+            collision (str): What to do with the model's data, as in
+                `TSloader.add_data`. The default, 'overwrite', replaces it.
 
         Returns:
-            dict[str, np.ndarray]: Possible {key :value} outputs
-                - {"returns" : np.ndarray of returns}
-                - {"vol" : np.ndarray of vol}.
+            AnyData: The data of the model, which holds the `T` forecasts.
         """
         data = self.get_data(tstype=np.ndarray)
         endog = data if self.dim == 1 else np.diff(data, n=self.d, axis=0)
