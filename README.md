@@ -15,7 +15,7 @@ TSbench enables a unified *generate-and-benchmark* workflow where models serve a
 - **Multivariate GARCH family** — VEC-GARCH, VEC-SPD-GARCH, and DCC-GARCH generators, rare in the Python ecosystem
 - **Structured time series storage** — `(ID, timestamp, dim)` MultiIndex Parquet-backed data layer with metadata tracking
 - **Cross-language integration** — R model wrappers (rGARCH, with R's rugarch, through rpy2 or Rscript) for direct Python/R comparison
-- **Reproducible experiments** — seeded RNG (PCG64), configurable pipeline, parallel processing via joblib
+- **Reproducible experiments** — seeded RNG (PCG64), Monte Carlo replications of the data-generating process, configurable pipeline, parallel processing via joblib
 
 ## Quick Start
 
