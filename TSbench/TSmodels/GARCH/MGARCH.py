@@ -354,7 +354,11 @@ class DCC_GARCH(GeneratorModel):
         theta1: float = 0.05,
         theta2: float = 0.05,
     ) -> None:
-        """Update correlation matrix using DCC_E (Engle 2000).
+        """Update the correlation matrix as Tse and Tsui (2002) do.
+
+        R[t] = (1 - theta1 - theta2) R0 + theta1 Psi[t-1] + theta2 R[t-1], where
+        Psi[t-1] is the correlation of the last two standardized returns. It
+        is not the DCC of Engle (2002), which normalizes a covariance instead.
 
         Args:
             z (np.ndarray): Returns divided by their conditional standard
