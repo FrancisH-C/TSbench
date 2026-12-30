@@ -10,7 +10,7 @@ shape, and :doc:`more` for how data is stored). Run them with ``python``:
    python examples/experiments/minimal.py     # generate a series, then forecast it
    python examples/experiments/benchmark.py   # score forecasters against a known DGP
    python examples/experiments/monte_carlo.py # the same, over many replications of the DGP
-   python examples/experiments/diebold_mariano.py # test whether a forecaster is more accurate
+   python examples/experiments/comparison.py  # test whether a forecaster is more accurate
    python examples/experiments/template.py    # annotated full template (every config knob)
 
 ``minimal.py`` — generate, then forecast
@@ -43,15 +43,15 @@ their means.
 .. literalinclude:: ../../examples/experiments/monte_carlo.py
    :language: python
 
-``diebold_mariano.py`` — significance of a difference
-------------------------------------------------------
+``comparison.py`` — significance of a difference
+----------------------------------------------------
 
 Refit a Constant baseline, an ARMA(2,1) and an AR(1) on a rolling, expanding
-window and forecast one step ahead at each of 100 timestamps, then test every
+window and forecast one step ahead at each of 100 timestamps. Then test every
 pair of forecasters, and each against the baseline, with the Diebold-Mariano
-test.
+test, and find the model confidence set at level 10%.
 
-.. literalinclude:: ../../examples/experiments/diebold_mariano.py
+.. literalinclude:: ../../examples/experiments/comparison.py
    :language: python
 
 ``template.py`` — every config knob

@@ -293,3 +293,34 @@ reject estimates the size or the power of the test:
    rejected.groupby([table["series"], table["model_1"]]).mean()
 
 ``TSbench.metrics.diebold_mariano`` runs the same test on arrays.
+
+Model confidence set
+~~~~~~~~~~~~~~~~~~~~
+
+With more than two forecasters, testing every pair multiplies the tests. The
+model confidence set of Hansen, Lunde and Nason (2011) is the set of models
+that holds the best of them with probability at least ``1 - alpha``: starting
+from every model, it eliminates the worst model while the test of equal
+accuracy rejects. It gives the same p-values as ``arch.bootstrap.MCS`` of the
+Python package arch from the same bootstrap samples.
+
+.. code:: python
+
+   table = exp.model_confidence_set(alpha=0.1, seed=1)
+
+Each row holds a series, a ``model``, its ``mean_loss``, its MCS ``p_value``
+and whether the set at level ``alpha`` holds it (``included``). The variances
+and the distribution of the statistic come from a block bootstrap of the
+timestamps (``bootstrap="stationary"`` by default, with blocks of mean length
+``block_size``), with ``reps`` samples. ``statistic`` is ``"range"`` (the
+largest standardized difference between two models of the set) or ``"max"``
+(between a model and the set). With replications, every replication has its
+set, and the share of replications whose set holds a model estimates how often
+the procedure keeps it:
+
+.. code:: python
+
+   table.groupby(["series", "model"])["included"].mean()
+
+``TSbench.metrics.model_confidence_set`` computes the set from a matrix of
+losses, one column per model.
