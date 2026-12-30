@@ -23,5 +23,6 @@ Contents
    quickstart
    installation
    examples
+   validation
    more
    api
