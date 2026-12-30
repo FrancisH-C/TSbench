@@ -46,13 +46,16 @@ jobs:
         python -m pip install flake8 pytest
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         python -m pip install -e .[all]
-        R -e 'install.packages(c("jsonlite","rugarch"), repos="https://cloud.r-project.org")'
+        # The CDN of cloud.r-project.org can redirect a tarball to a 404, so
+        # the packages come from the main CRAN server. install.packages only
+        # warns when a package fails: check that they load.
+        R -e 'install.packages(c("jsonlite","rugarch"), repos="https://cran.r-project.org"); for (p in c("jsonlite","rugarch")) if (!requireNamespace(p, quietly=TRUE)) stop("could not install ", p)'
     - name: Install dependencies (Windows)
       if: runner.os == 'Windows'
       run: |
         python -m pip install --upgrade pip
         python -m pip install -e .[test]
-        Rscript -e 'install.packages(c("jsonlite","rugarch"), repos="https://cloud.r-project.org")'
+        Rscript -e 'install.packages(c("jsonlite","rugarch"), repos="https://cran.r-project.org"); for (p in c("jsonlite","rugarch")) if (!requireNamespace(p, quietly=TRUE)) stop("could not install ", p)'
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
