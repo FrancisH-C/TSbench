@@ -1,9 +1,15 @@
+import inspect
 import itertools
 import re
 import zlib
 
 from TSbench.TSdata.TSloader import LoaderTSdf, LoadersProcess
-from TSbench.experiment.config import ExperimentConfig
+from TSbench.experiment.config import (
+    METRIC_CONTEXT,
+    ExperimentConfig,
+    metric_name,
+    required_metric_arguments,
+)
 from TSbench.metrics.comparison import (
     diebold_mariano,
     model_confidence_set,
@@ -562,26 +568,38 @@ class Experiment:
             self._output_process.run_process(write=True)
             self._results = self._evaluate_metrics()
 
-    def compute_metrics(self, y_true, y_pred):
-        """Evaluate all configured metrics on the given arrays.
+    def compute_metrics(self, y_true, y_pred, feature=None, **context):
+        """Evaluate the configured metrics on the given arrays.
 
         Args:
             y_true (np.ndarray): Ground truth values.
             y_pred (np.ndarray): Predicted values.
+            feature (str, optional): The feature of the values, which selects
+                its metrics when ``Output.metrics`` is a dict.
+            **context: ``y_train`` and ``std``, for the metrics that take them
+                (see :class:`Output`). A metric that needs one that is missing
+                or None is left out.
 
         Returns:
-            dict: Mapping from metric name to computed value, or empty
-            dict if no metrics are configured.
+            dict: Mapping from metric name (see ``metric_name``) to computed
+            value, or empty dict if no metrics apply.
 
         """
-        metrics_fns = self.output.metrics
-        if not metrics_fns:
-            return {}
         results = {}
-        for fn in metrics_fns:
-            name = getattr(fn, "__name__", str(fn))
-            results[name] = fn(y_true, y_pred)
+        for fn in self._metrics_of(feature):
+            score = _score(fn, y_true, y_pred, context)
+            if score is not None:
+                results[metric_name(fn)] = score
         return results
+
+    def _metrics_of(self, feature):
+        """The metrics scored on ``feature`` (see ``Output.metrics``)."""
+        metrics = self.output.metrics
+        if not metrics:
+            return []
+        if isinstance(metrics, dict):
+            return metrics.get(feature, [])
+        return metrics
 
     def _evaluate_metrics(self):
         """Compute configured metrics on forecast results.
@@ -596,9 +614,14 @@ class Experiment:
         The output data is read from disk, every split of it: see
         ``_output_df``.
 
+        A metric that takes ``y_train`` gets the actual values of the feature
+        before its first forecast, and one that takes ``std`` the forecast of
+        the feature that ``Output.std_features`` names (see :class:`Output`).
+
         Returns:
-            dict: Nested dict ``{ID: {model: {metric_name: value}}}``,
-            or empty dict if no metrics are configured.
+            dict: Nested dict ``{ID: {model: {feature: {metric_name:
+            value}}}}``, where ``feature`` is the forecast feature without the
+            model's name, or empty dict if no metrics are configured.
 
         """
         metrics_fns = self.output.metrics
@@ -615,21 +638,65 @@ class Experiment:
             return {}
 
         pairs = self._forecast_features(df)
+        std_features = self.output.std_features
 
         for ID in np.unique(df.index.get_level_values("ID")):
             results[ID] = {}
-            id_df = df[df.index.get_level_values("ID") == ID]
+            id_df = df.xs(ID, level="ID")
             for ff, base, model_name in pairs:
-                y_true = id_df[base].to_numpy()
-                y_pred = id_df[ff].to_numpy()
+                metrics = self._metrics_of(base)
+                if not metrics:
+                    continue
+                y_true = id_df[base].to_numpy(dtype=float)
+                y_pred = id_df[ff].to_numpy(dtype=float)
                 mask = ~(np.isnan(y_true) | np.isnan(y_pred))
                 if mask.sum() == 0:
                     continue
-                metric_results = self.compute_metrics(y_true[mask], y_pred[mask])
-                if metric_results:
-                    results[ID][model_name] = metric_results
+                needs = set().union(*(_accepted_arguments(fn) for fn in metrics))
+                y_train = None
+                if "y_train" in needs:
+                    y_train = self._training_values(id_df[base], id_df[ff])
+                std = None
+                std_ff = f"{std_features.get(base)}_{model_name}"
+                if "std" in needs and std_ff in id_df.columns:
+                    std = id_df[std_ff].to_numpy(dtype=float)
+                scores = {}
+                for fn in metrics:
+                    keep = mask
+                    context = {"y_train": y_train}
+                    if std is not None and "std" in _accepted_arguments(fn):
+                        # the values where the deviation is known too
+                        keep = mask & ~np.isnan(std)
+                        context["std"] = std[keep]
+                    if not keep.any():
+                        continue
+                    score = _score(fn, y_true[keep], y_pred[keep], context)
+                    if score is not None:
+                        scores[metric_name(fn)] = score
+                if scores:
+                    results[ID].setdefault(model_name, {})[base] = scores
 
         return results
+
+    def _training_values(self, actual, forecast):
+        """The actual values before the first forecast, in time order.
+
+        Args:
+            actual (pd.Series): The actual values of a feature of an ID,
+                indexed by ``(timestamp, dim)``.
+            forecast (pd.Series): A forecast of them, with the same index.
+
+        Returns:
+            np.ndarray: Of shape ``(n,)``, or ``(n, d)`` for ``d`` dimensions:
+            one row per timestamp before the first timestamp of the forecast
+            where the actual values are known.
+
+        """
+        timestamps = forecast.dropna().index.get_level_values("timestamp")
+        wide = actual.unstack("dim")
+        wide = wide[wide.index < timestamps.min()].dropna()
+        values = wide.to_numpy(dtype=float)
+        return values[:, 0] if values.shape[1] == 1 else values
 
     def _forecast_features(self, df):
         """The forecast features of ``df``, with what they forecast.
@@ -687,7 +754,7 @@ class Experiment:
         return getattr(self, "_results", {})
 
     def results_frame(self):
-        """Metric results as a table, one row per series, model and metric.
+        """Metric results as a table, one row per ID, model, feature and metric.
 
         A replication of a series (see ``Stage.replications``) is a row of its
         own: ``series`` is the ID of the series without replications, and
@@ -696,32 +763,40 @@ class Experiment:
 
         Returns:
             pd.DataFrame: The columns ``series``, ``replication``, ``ID``,
-            ``model``, ``metric`` and ``value``, from ``results``.
+            ``model``, ``feature``, ``metric`` and ``value``, from
+            ``results``.
 
         """
         rows = []
         for ID, per_model in self.results.items():
             series, replication = self._split_replication_ID(ID)
-            for model, scores in per_model.items():
-                for metric, value in scores.items():
-                    rows.append((series, replication, ID, model, metric, value))
+            for model, per_feature in per_model.items():
+                for feature, scores in per_feature.items():
+                    for metric, value in scores.items():
+                        rows.append(
+                            (series, replication, ID, model, feature, metric, value)
+                        )
         return pd.DataFrame(
             rows,
-            columns=["series", "replication", "ID", "model", "metric", "value"],
+            columns=[
+                "series", "replication", "ID", "model", "feature", "metric",
+                "value",
+            ],
         )
 
     def summary(self):
         """Statistics of the metrics over the replications of each series.
 
         Returns:
-            pd.DataFrame: Indexed by ``(series, model, metric)``, with the
-            columns ``n`` (number of replications with a value), ``mean``,
-            ``std`` (sample standard deviation, NaN for one replication) and
-            ``se`` (standard error of the mean, ``std / sqrt(n)``).
+            pd.DataFrame: Indexed by ``(series, model, feature, metric)``,
+            with the columns ``n`` (number of replications with a value),
+            ``mean``, ``std`` (sample standard deviation, NaN for one
+            replication) and ``se`` (standard error of the mean,
+            ``std / sqrt(n)``).
 
         """
         values = self.results_frame().groupby(
-            ["series", "model", "metric"], sort=False
+            ["series", "model", "feature", "metric"], sort=False
         )["value"]
         summary = values.agg(n="count", mean="mean", std="std")
         summary["se"] = summary["std"] / np.sqrt(summary["n"])
@@ -756,7 +831,8 @@ class Experiment:
         equally accurate, or its power.
 
         Args:
-            loss: ``"squared"`` (default), ``"absolute"``, or a function of
+            loss: ``"squared"`` (default), ``"absolute"``, ``"qlike"`` (of
+                variances, see `TSbench.metrics.qlike`), or a function of
                 ``(y_true, y_pred)`` that returns the loss of each value.
             h: The forecast horizon. Default is 1.
             alternative: ``"two-sided"`` (default), ``"less"``, the
@@ -874,7 +950,8 @@ class Experiment:
         estimates how often the procedure keeps it.
 
         Args:
-            loss: ``"squared"`` (default), ``"absolute"``, or a function of
+            loss: ``"squared"`` (default), ``"absolute"``, ``"qlike"`` (of
+                variances, see `TSbench.metrics.qlike`), or a function of
                 ``(y_true, y_pred)`` that returns the loss of each value.
             alpha: The level of the sets. Default is 0.1.
             statistic: ``"range"`` (default) or ``"max"``.
@@ -958,3 +1035,30 @@ class Experiment:
     def get_output_loader(self):
         """Return the output loader containing experiment results."""
         return self._output_loader
+
+
+def _score(metric, y_true, y_pred, context):
+    """The metric on the values, with the arguments of ``context`` it takes.
+
+    Returns:
+        The score, or None when the metric needs an argument that ``context``
+        does not give.
+
+    """
+    if any(context.get(name) is None for name in required_metric_arguments(metric)):
+        return None
+    kwargs = {
+        name: context[name]
+        for name in _accepted_arguments(metric)
+        if context.get(name) is not None
+    }
+    return metric(y_true, y_pred, **kwargs)
+
+
+def _accepted_arguments(metric):
+    """The arguments of the experiment (see :class:`Output`) a metric takes."""
+    try:
+        parameters = inspect.signature(metric).parameters
+    except (TypeError, ValueError):
+        return set()
+    return {name for name in METRIC_CONTEXT if name in parameters}

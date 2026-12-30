@@ -58,7 +58,7 @@ def test_one_row_per_model(exp):
     # the mean squared loss is the mean squared error
     for _, row in table.iterrows():
         assert row["mean_loss"] == pytest.approx(
-            exp.results["series"][row["model"]]["mse"]
+            exp.results["series"][row["model"]]["returns"]["mse"]
         )
 
 

@@ -326,10 +326,9 @@ class TestExperimentMetrics:
             # Constant forecasts itself, so metrics should be near zero
             for ID in results:
                 for model_name in results[ID]:
-                    assert "mae" in results[ID][model_name]
-                    assert "rmse" in results[ID][model_name]
-                    assert results[ID][model_name]["mae"] >= 0
-                    assert results[ID][model_name]["rmse"] >= 0
+                    scores = results[ID][model_name]["feature"]
+                    assert scores["mae"] >= 0
+                    assert scores["rmse"] >= 0
         finally:
             _cleanup(self.DATA_PATH)
 
@@ -564,7 +563,8 @@ class TestExperimentRollingWindow:
             metric_dicts = [
                 scores
                 for models in exp.results.values()
-                for scores in models.values()
+                for features in models.values()
+                for scores in features.values()
             ]
             assert metric_dicts
             assert all(
@@ -639,7 +639,8 @@ class TestExperimentRollingWindow:
             metric_dicts = [
                 scores
                 for models in exp.results.values()
-                for scores in models.values()
+                for features in models.values()
+                for scores in features.values()
             ]
             assert metric_dicts
             assert all(
@@ -832,7 +833,7 @@ class TestExperimentInitialize:
 
         df = LoaderTSdf(datatype="simulated", path=path).get_df(IDs="SPY")
         np.testing.assert_array_equal(df["returns"], values)
-        assert "mae" in exp.results["SPY"]["Constant"]
+        assert "mae" in exp.results["SPY"]["Constant"]["returns"]
 
     def test_run_calls_a_given_initialize(self, tmp_path):
         path = str(tmp_path / "data")
@@ -886,12 +887,15 @@ def _benchmark_results(path, feature, name=None):
 def test_metrics_pair_names_with_underscores(tmp_path):
     """A feature or model name with "_" used to get no metrics at all."""
     plain = _benchmark_results(str(tmp_path / "plain"), "returns")
-    assert set(plain["series"]["Constant"]) == {"mae", "rmse"}
+    assert set(plain["series"]["Constant"]["returns"]) == {"mae", "rmse"}
 
     underscored = _benchmark_results(
         str(tmp_path / "underscored"), "log_returns", name="my_constant"
     )
-    assert underscored["series"]["my_constant"] == plain["series"]["Constant"]
+    assert (
+        underscored["series"]["my_constant"]["log_returns"]
+        == plain["series"]["Constant"]["returns"]
+    )
 
 
 def _split_results(path, n_input_loaders):
@@ -925,7 +929,7 @@ def test_metrics_cover_every_split(tmp_path):
     """Metrics used to cover only the last split, or none with 2 loaders."""
     sequential = _split_results(str(tmp_path / "one"), n_input_loaders=1)
     assert set(sequential) == {"a", "b"}
-    assert all(set(sequential[ID]["Constant"]) == {"mae"} for ID in "ab")
+    assert all(set(sequential[ID]["Constant"]["returns"]) == {"mae"} for ID in "ab")
 
     parallel = _split_results(str(tmp_path / "two"), n_input_loaders=2)
     assert parallel == sequential

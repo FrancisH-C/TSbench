@@ -83,9 +83,10 @@ def main() -> None:
         f"(train_end={train_end}, horizon={horizon}) ---"
     )
     for ID, model_scores in experiment.results.items():
-        for model_name, scores in model_scores.items():
-            pretty = "  ".join(f"{k}={v:.4f}" for k, v in scores.items())
-            print(f"  {ID} / {model_name}: {pretty}")
+        for model_name, per_feature in model_scores.items():
+            for feature, scores in per_feature.items():
+                pretty = "  ".join(f"{k}={v:.4f}" for k, v in scores.items())
+                print(f"  {ID} / {model_name} / {feature}: {pretty}")
 
 
 if __name__ == "__main__":

@@ -93,7 +93,8 @@ config = ExperimentConfig(
         input_loaders_params={"end_index": TRAIN_END},  # forecast the held-out tail
     ),
     output=Output(
-        metrics=[mae, rmse],
+        metrics=[mae, rmse],       # or per feature: {"returns": [mae], "vol": [...]}
+        # std_features={"returns": "vol"},  # the feature of each forecast deviation
         process_df=round_results,  # advanced: transform the final results per ID
         # process_split=...,       # advanced: per-split hook, (input_loader) -> None
     ),
@@ -109,9 +110,10 @@ config = ExperimentConfig(
 if __name__ == "__main__":
     exp = Experiment(config)
     exp.run()  # no flags = run every configured stage
-    # exp.results: {ID: {model: {metric_name: value}}}
+    # exp.results: {ID: {model: {feature: {metric_name: value}}}}
     for ID, per_model in exp.results.items():
         print(f"series {ID!r}:")
-        for model, scores in per_model.items():
-            line = "  ".join(f"{k}={v:.4f}" for k, v in scores.items())
-            print(f"  {model:10s} {line}")
+        for model, per_feature in per_model.items():
+            for feature, scores in per_feature.items():
+                line = "  ".join(f"{k}={v:.4f}" for k, v in scores.items())
+                print(f"  {model:10s} {feature:8s} {line}")

@@ -149,26 +149,30 @@ class TestResults:
         exp = self._run(tmp_path, replications=4)
         frame = exp.results_frame()
         assert list(frame.columns) == [
-            "series", "replication", "ID", "model", "metric", "value",
+            "series", "replication", "ID", "model", "feature", "metric", "value",
         ]
         assert len(frame) == 4 * 2 * 2
         assert set(frame["series"]) == {"series"}
         assert sorted(set(frame["replication"])) == [0, 1, 2, 3]
         assert set(frame["metric"]) == {"mae", "rmse"}
+        assert set(frame["feature"]) == {"returns"}
         row = frame.iloc[0]
-        assert row["value"] == exp.results[row["ID"]][row["model"]][row["metric"]]
+        assert row["value"] == (
+            exp.results[row["ID"]][row["model"]][row["feature"]][row["metric"]]
+        )
 
     def test_summary(self, tmp_path):
         exp = self._run(tmp_path, replications=4)
         summary = exp.summary()
         frame = exp.results_frame()
-        assert summary.index.names == ["series", "model", "metric"]
+        assert summary.index.names == ["series", "model", "feature", "metric"]
         assert list(summary.columns) == ["n", "mean", "std", "se"]
         assert len(summary) == 2 * 2
-        for (series, model, metric), row in summary.iterrows():
+        for (series, model, feature, metric), row in summary.iterrows():
             values = frame.loc[
                 (frame["series"] == series)
                 & (frame["model"] == model)
+                & (frame["feature"] == feature)
                 & (frame["metric"] == metric),
                 "value",
             ].to_numpy()

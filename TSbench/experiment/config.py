@@ -17,8 +17,14 @@ A user assembles an experiment from small pieces
 
 from __future__ import annotations
 
+import functools
+import inspect
 from dataclasses import dataclass, field
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Union
+
+#: The arguments that an experiment gives a metric that asks for them: see
+#: :class:`Output`.
+METRIC_CONTEXT = ("y_train", "std")
 
 
 @dataclass
@@ -235,26 +241,113 @@ class Process:
 class Output:
     """Output stage configuration.
 
+    A metric is a callable ``(y_true, y_pred) -> float``, scored on every
+    feature that a model forecasts. It may also take, by name, arguments
+    that the experiment gives it:
+
+    - ``y_train``: the actual values of the feature before the first
+      forecast, in time order, of shape ``(n,)``, or ``(n, d)`` for ``d``
+      dimensions, as `TSbench.metrics.mase` takes them;
+    - ``std``: the forecast standard deviations, from the feature that
+      ``std_features`` names, as `TSbench.metrics.crps_gaussian` and
+      `TSbench.metrics.log_score_gaussian` take them, with the forecast as
+      the mean. The metric is scored only on the features, and for the
+      models, that have such a forecast.
+
+    Give any other argument with ``functools.partial``, such as
+    ``partial(mase, m=12)``.
+
     Args:
-        metrics: Metric callables ``(y_true, y_pred) -> float`` applied to
-            each forecast feature; ``None`` disables metric evaluation.
+        metrics: The metrics: a list, scored on every feature, or a dict from
+            a feature to the list of its metrics, such as
+            ``{"returns": [mae, crps_gaussian], "vol": [qlike_std]}``.
+            ``None`` (default) disables metric evaluation.
+        std_features: For a feature, the feature that holds the standard
+            deviation of its forecast. Default is ``{"returns": "vol"}``, as
+            the GARCH models name them.
         process_split: Optional advanced per-split transform.
         process_df: Optional advanced per-DataFrame transform.
         output_loader: Optional pre-built output loader.
 
     """
 
-    metrics: Optional[list[Callable]] = None
+    metrics: Optional[Union[list[Callable], dict[str, list[Callable]]]] = None
+    std_features: dict[str, str] = field(
+        default_factory=lambda: {"returns": "vol"}
+    )
     process_split: Optional[Callable] = None
     process_df: Optional[Callable] = None
     output_loader: Optional[Any] = None
 
     def __post_init__(self) -> None:
-        if self.metrics is not None:
-            if not isinstance(self.metrics, list) or not all(
-                callable(m) for m in self.metrics
-            ):
-                raise ValueError("Output.metrics must be a list of callables.")
+        if self.metrics is None:
+            pass
+        elif isinstance(self.metrics, dict):
+            if not all(isinstance(feature, str) for feature in self.metrics):
+                raise ValueError("Output.metrics must be keyed by feature names.")
+            for metrics in self.metrics.values():
+                _check_metrics(metrics)
+        else:
+            _check_metrics(self.metrics)
+        if not isinstance(self.std_features, dict) or not all(
+            isinstance(key, str) and isinstance(value, str)
+            for key, value in self.std_features.items()
+        ):
+            raise ValueError(
+                "Output.std_features must be a dict from feature names to "
+                "feature names."
+            )
+
+
+def _check_metrics(metrics) -> None:
+    """Check a list of metrics, and the arguments each of them needs."""
+    if not isinstance(metrics, list) or not all(callable(m) for m in metrics):
+        raise ValueError(
+            "Output.metrics must be a list of callables, or a dict from "
+            "features to lists of callables."
+        )
+    for metric in metrics:
+        missing = [
+            name
+            for name in required_metric_arguments(metric)
+            if name not in METRIC_CONTEXT
+        ]
+        if missing:
+            raise ValueError(
+                f"The metric {metric_name(metric)} needs the arguments "
+                f"{missing}, which the experiment does not give: give them "
+                "with functools.partial."
+            )
+
+
+def metric_name(metric: Callable) -> str:
+    """The name of a metric in the results.
+
+    The name of its function, followed by the arguments that
+    ``functools.partial`` gives it, such as ``"mase(m=12)"``.
+    """
+    if isinstance(metric, functools.partial):
+        arguments = ", ".join(
+            [repr(a) for a in metric.args]
+            + [f"{k}={v!r}" for k, v in metric.keywords.items()]
+        )
+        name = metric_name(metric.func)
+        return f"{name}({arguments})" if arguments else name
+    return getattr(metric, "__name__", type(metric).__name__)
+
+
+def required_metric_arguments(metric: Callable) -> list[str]:
+    """The arguments of a metric after ``(y_true, y_pred)`` without default."""
+    try:
+        parameters = list(inspect.signature(metric).parameters.values())
+    except (TypeError, ValueError):
+        return []
+    return [
+        p.name
+        for p in parameters[2:]
+        if p.default is p.empty
+        and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)
+    ]
 
 
 @dataclass

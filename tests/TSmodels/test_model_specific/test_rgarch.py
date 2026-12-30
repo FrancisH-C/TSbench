@@ -11,7 +11,7 @@ import pytest
 from numpy.random import PCG64, Generator
 
 from TSbench.experiment import Experiment, ExperimentConfig, General, Output, Stage
-from TSbench.metrics import mae
+from TSbench.metrics import crps_gaussian, mae, qlike_std
 from TSbench.TSmodels import GARCH, rGARCH
 from TSbench.TSmodels.R import backend as r_backend
 
@@ -157,7 +157,40 @@ def test_experiment_benchmarks_rgarch(backend, tmp_path):
     experiment = Experiment(cfg)
     experiment.run()
 
-    assert set(experiment.results["GARCH"]["rGARCH"]) == {"mae"}
+    # the returns and their standard deviation, each with its metrics
+    scores = experiment.results["GARCH"]["rGARCH"]
+    assert set(scores) == {"returns", "vol"}
+    assert all(set(per_metric) == {"mae"} for per_metric in scores.values())
+
+
+@pytest.mark.R
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_experiment_scores_the_forecast_distribution(backend, tmp_path):
+    """rGARCH forecasts the deviation: the Gaussian scores and QLIKE use it."""
+    rgarch = rGARCH(backend=backend)
+    window = {"end_index": 250}
+    cfg = ExperimentConfig(
+        general=General(data_path=str(tmp_path / "data")),
+        generate=Stage(
+            models=[GARCH(A=[0.1], B=[0.8], C=0.2, rg=Generator(PCG64(1)))],
+            params={"N": 300},
+        ),
+        train=Stage(models=[rgarch], input_loaders_params=window),
+        forecast=Stage(models=[rgarch], params={"T": 50}, input_loaders_params=window),
+        output=Output(metrics={"returns": [mae, crps_gaussian], "vol": [qlike_std]}),
+    )
+    experiment = Experiment(cfg)
+    experiment.run()
+
+    scores = experiment.results["GARCH"]["rGARCH"]
+    df = experiment._output_df().xs("GARCH", level="ID").iloc[250:]
+    assert scores["returns"]["crps_gaussian"] == pytest.approx(
+        crps_gaussian(df["returns"], df["returns_rGARCH"], df["vol_rGARCH"])
+    )
+    # the true deviation of the GARCH series against its forecast
+    assert scores["vol"]["qlike_std"] == pytest.approx(
+        qlike_std(df["vol"], df["vol_rGARCH"])
+    )
 
 
 def test_import_and_create_without_r():
