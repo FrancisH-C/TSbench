@@ -4,7 +4,12 @@ import numpy as np
 import pytest
 from scipy import stats
 
-from TSbench.metrics import DieboldMarianoResult, diebold_mariano, loss_differential
+from TSbench.metrics import (
+    DieboldMarianoResult,
+    diebold_mariano,
+    loss_differential,
+    pointwise_loss,
+)
 
 # Forecast errors, and the results of dm.test of the R package forecast 9.1.0
 # on them (see test_matches_r).
@@ -84,6 +89,28 @@ class TestDieboldMariano:
 
         result = _test(loss=quartic)
         assert result.mean_difference == pytest.approx(np.mean(E1**4 - E2**4))
+
+    def test_qlike_loss(self):
+        y = np.array([1.0, 2.0, 0.5, 1.5, 0.8, 1.1])
+        p1 = np.array([1.2, 1.5, 0.7, 1.4, 1.0, 0.9])
+        p2 = np.array([0.6, 2.5, 0.4, 2.0, 0.5, 1.6])
+
+        def qlike(pred):
+            return y / pred - np.log(y / pred) - 1
+
+        result = diebold_mariano(y, p1, p2, loss="qlike")
+        assert result.mean_difference == pytest.approx(np.mean(qlike(p1) - qlike(p2)))
+        assert result == diebold_mariano(
+            y, p1, p2, loss=lambda y_true, y_pred: y_true / y_pred
+            - np.log(y_true / y_pred) - 1
+        )
+
+    def test_qlike_loss_keeps_missing_values(self):
+        loss = pointwise_loss([1.0, np.nan], [2.0, 1.0], "qlike")
+        assert loss[0] == pytest.approx(0.5 - np.log(0.5) - 1)
+        assert np.isnan(loss[1])
+        with pytest.raises(ValueError, match="positive"):
+            pointwise_loss([1.0, 0.0], [2.0, 1.0], "qlike")
 
     def test_missing_values_leave_out_their_time(self):
         e1 = E1.copy()
