@@ -222,13 +222,52 @@ and editor autocomplete.
 
    exp = Experiment(config)
    exp.run()              # no flags = run every configured stage
-   print(exp.results)     # {ID: {model: {metric_name: value}}}
+   print(exp.results)     # {ID: {model: {feature: {metric_name: value}}}}
+   exp.results_frame()    # the same, one row per ID, model, feature and metric
 
 ``run()`` with no arguments auto-detects and runs every configured stage; pass
 explicit flags (e.g. ``run(generate=True)``) to run a subset. The only path the
 experiment reads or writes is the dataset directory named in ``General`` (see
 :doc:`more` for how data is stored). For complete, runnable scripts, see
 :doc:`examples`.
+
+Metrics
+~~~~~~~
+
+A metric is a function ``(y_true, y_pred) -> float``, scored on every feature
+that a model forecasts. ``TSbench.metrics`` provides point metrics (``mae``,
+``rmse``, ``mase``, ...), ``qlike`` for variance forecasts, and scores of
+probabilistic forecasts (``crps_gaussian``, ``log_score_gaussian``,
+``crps_ensemble``, ``pinball_loss``, ``interval_score``, ``coverage``). Give a
+dict to score each feature with its own metrics:
+
+.. code:: python
+
+   from functools import partial
+
+   from TSbench.metrics import crps_gaussian, mae, mase, qlike_std
+
+   output = Output(
+       metrics={
+           "returns": [mae, partial(mase, m=5), crps_gaussian],
+           "vol": [qlike_std],
+       }
+   )
+
+The experiment gives a metric two more arguments when it takes them by name:
+
+- ``y_train``, the actual values before the first forecast, which ``mase``
+  uses to scale the error by that of the naive forecast;
+- ``std``, the forecast standard deviation, so that a model that forecasts a
+  mean and a standard deviation, such as ``rGARCH`` with ``returns`` and
+  ``vol``, is scored as a Gaussian forecast. ``Output.std_features`` names the
+  feature that holds the deviation of each feature (``{"returns": "vol"}`` by
+  default). A model without that forecast gets the other metrics only.
+
+The ``vol`` feature of the GARCH models holds the conditional standard
+deviation: ``qlike_std`` is QLIKE of its square, the variance. A metric with
+other arguments takes them from ``functools.partial``, which also names it in
+the results, such as ``"mase(m=5)"``.
 
 Monte Carlo replications
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -252,7 +291,7 @@ series, and every forecaster is trained, run and scored on each of them:
    exp = Experiment(config)
    exp.run()
    exp.summary()          # n, mean, std and standard error of each metric
-   exp.results_frame()    # one row per replication, model and metric
+   exp.results_frame()    # one row per replication, model, feature and metric
 
 Replication ``k`` of a series is stored under the ID ``f"{ID}_rep{k}"``. With a
 ``seed``, it draws from a generator seeded from the seed, the ID of the series

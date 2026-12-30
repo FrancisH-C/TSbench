@@ -9,11 +9,21 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from TSbench.metrics.volatility import _variance_ratio
+
 Loss = Union[str, Callable[[np.ndarray, np.ndarray], np.ndarray]]
+
+
+def _qlike(y_true, y_pred):
+    """QLIKE loss of each variance forecast (see `TSbench.metrics.qlike`)."""
+    ratio = _variance_ratio(y_true, y_pred)
+    return ratio - np.log(ratio) - 1
+
 
 LOSSES = {
     "squared": lambda y_true, y_pred: (y_true - y_pred) ** 2,
     "absolute": lambda y_true, y_pred: np.abs(y_true - y_pred),
+    "qlike": _qlike,
 }
 
 ALTERNATIVES = ("two-sided", "less", "greater")
@@ -49,7 +59,8 @@ def pointwise_loss(
         y_true: The actual values, of shape ``(n,)``, or ``(n, d)`` for ``d``
             dimensions.
         y_pred: The forecast, of the same shape.
-        loss: ``"squared"`` (default), ``"absolute"``, or a function of
+        loss: ``"squared"`` (default), ``"absolute"``, ``"qlike"`` (of
+            variances, see `TSbench.metrics.qlike`), or a function of
             ``(y_true, y_pred)`` that returns the loss of each value. With
             ``d`` dimensions, the loss at a time is the mean of the losses of
             its dimensions.
@@ -92,7 +103,8 @@ def loss_differential(
             dimensions.
         y_pred_1: The first forecast, of the same shape.
         y_pred_2: The second forecast, of the same shape.
-        loss: ``"squared"`` (default), ``"absolute"``, or a function of
+        loss: ``"squared"`` (default), ``"absolute"``, ``"qlike"`` (of
+            variances, see `TSbench.metrics.qlike`), or a function of
             ``(y_true, y_pred)`` that returns the loss of each value. With
             ``d`` dimensions, the loss at a time is the mean of the losses of
             its dimensions.
@@ -149,7 +161,8 @@ def diebold_mariano(
             dimensions, in time order.
         y_pred_1: The first forecast, of the same shape.
         y_pred_2: The second forecast, of the same shape.
-        loss: ``"squared"`` (default), ``"absolute"``, or a function of
+        loss: ``"squared"`` (default), ``"absolute"``, ``"qlike"`` (of
+            variances, see `TSbench.metrics.qlike`), or a function of
             ``(y_true, y_pred)`` that returns the loss of each value.
         h: The forecast horizon, an integer from 1 to ``n - 1``. Default is 1.
         alternative: ``"two-sided"`` (default), ``"less"``, the alternative

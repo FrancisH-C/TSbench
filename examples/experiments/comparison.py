@@ -67,7 +67,7 @@ config = ExperimentConfig(
 if __name__ == "__main__":
     exp = Experiment(config)
     exp.run()
-    print(exp.results_frame()[["model", "metric", "value"]].round(4))
+    print(exp.results_frame()[["model", "feature", "metric", "value"]].round(4))
 
     # Every pair of forecasters. mean_difference is the mean squared error of
     # model_1 minus that of model_2: negative when model_1 is more accurate.

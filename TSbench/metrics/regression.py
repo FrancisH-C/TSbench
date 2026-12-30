@@ -54,3 +54,50 @@ def r2(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     if ss_tot == 0:
         return 0.0
     return float(1.0 - ss_res / ss_tot)
+
+
+def mase(
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    y_train: np.ndarray,
+    m: int = 1,
+) -> float:
+    """Mean absolute scaled error (Hyndman and Koehler, 2006).
+
+    The mean absolute error of the forecast, divided by the mean absolute
+    error in the training data of the naive forecast that repeats the value
+    of ``m`` steps before: below 1, the forecast beats that naive forecast.
+    Unlike the MAE, it does not depend on the scale of the series, and unlike
+    the MAPE, it stays finite when the series is zero.
+
+    Args:
+        y_true: The actual values.
+        y_pred: The forecast, of the same shape.
+        y_train: The training data, in time order: of shape ``(n,)``, or
+            ``(n, d)`` for ``d`` dimensions, whose naive errors are pooled.
+        m: The period of the seasonal naive forecast. Default is 1, the
+            naive forecast that repeats the last value.
+
+    Returns:
+        The MASE. It is ``inf`` when the training data are constant.
+
+    Raises:
+        ValueError: If ``m`` is not a positive integer smaller than the
+            length of the training data.
+
+    """
+    y_train = np.asarray(y_train, dtype=float)
+    if (
+        not isinstance(m, (int, np.integer))
+        or isinstance(m, bool)
+        or not 1 <= m < len(y_train)
+    ):
+        raise ValueError(
+            f"m must be an integer from 1 to {len(y_train) - 1}, the length "
+            f"of the training data minus 1, not {m!r}."
+        )
+    scale = np.mean(np.abs(y_train[m:] - y_train[:-m]))
+    error = np.mean(np.abs(np.asarray(y_true, float) - np.asarray(y_pred, float)))
+    if scale == 0:
+        return float("inf") if error > 0 else float("nan")
+    return float(error / scale)

@@ -57,10 +57,11 @@ config = ExperimentConfig(
 if __name__ == "__main__":
     exp = Experiment(config)
     exp.run()
-    # exp.results: {ID: {model: {metric_name: value}}}
+    # exp.results: {ID: {model: {feature: {metric_name: value}}}}
     print(exp.results)
     for ID, per_model in exp.results.items():
         print(f"series {ID!r}:")
-        for model, scores in per_model.items():
-            line = "  ".join(f"{k}={v:.4f}" for k, v in scores.items())
-            print(f"  {model:10s} {line}")
+        for model, per_feature in per_model.items():
+            for feature, scores in per_feature.items():
+                line = "  ".join(f"{k}={v:.4f}" for k, v in scores.items())
+                print(f"  {model:10s} {feature:8s} {line}")
