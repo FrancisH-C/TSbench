@@ -38,6 +38,13 @@ The notebooks and ``TSbench.output.visualize.visualize_loader`` also need
 
    python -m pip install .[notebook]
 
+``ArchModel``, the volatility models of the package
+`arch <https://arch.readthedocs.io/>`_, needs the ``arch`` extra:
+
+.. code-block:: shell
+
+   python -m pip install .[arch]
+
 R support (rGARCH)
 ------------------
 

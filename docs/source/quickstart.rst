@@ -259,8 +259,8 @@ The experiment gives a metric two more arguments when it takes them by name:
 - ``y_train``, the actual values before the first forecast, which ``mase``
   uses to scale the error by that of the naive forecast;
 - ``std``, the forecast standard deviation, so that a model that forecasts a
-  mean and a standard deviation, such as ``rGARCH`` with ``returns`` and
-  ``vol``, is scored as a Gaussian forecast. ``Output.std_features`` names the
+  mean and a standard deviation, such as ``rGARCH`` and ``ArchModel`` with
+  ``returns`` and ``vol``, is scored as a Gaussian forecast. ``Output.std_features`` names the
   feature that holds the deviation of each feature (``{"returns": "vol"}`` by
   default). A model without that forecast gets the other metrics only.
 

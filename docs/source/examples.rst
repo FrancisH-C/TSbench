@@ -11,6 +11,7 @@ shape, and :doc:`more` for how data is stored). Run them with ``python``:
    python examples/experiments/benchmark.py   # score forecasters against a known DGP
    python examples/experiments/monte_carlo.py # the same, over many replications of the DGP
    python examples/experiments/comparison.py  # test whether a forecaster is more accurate
+   python examples/experiments/volatility.py  # volatility forecasts of arch models
    python examples/experiments/template.py    # annotated full template (every config knob)
 
 ``minimal.py`` — generate, then forecast
@@ -52,6 +53,18 @@ pair of forecasters, and each against the baseline, with the Diebold-Mariano
 test, and find the model confidence set at level 10%.
 
 .. literalinclude:: ../../examples/experiments/comparison.py
+   :language: python
+
+``volatility.py`` — volatility forecasts of arch models
+----------------------------------------------------------
+
+An ``ArchModel`` simulates 30 replications of a GJR-GARCH with Student t
+errors. A GARCH and an EGARCH with normal errors and the GJR-GARCH with t errors
+forecast the last 20 points of each, and their forecasts of the volatility are
+scored against the true conditional standard deviation of the series, by QLIKE.
+It needs the ``arch`` extra.
+
+.. literalinclude:: ../../examples/experiments/volatility.py
    :language: python
 
 ``template.py`` — every config knob

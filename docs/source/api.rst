@@ -43,6 +43,10 @@ API
 .. automodapi:: TSbench.TSmodels.R.rGARCH
     :skip: ForecastingModel
 
+.. automodapi:: TSbench.TSmodels.adapters.arch_model
+    :skip: Model
+    :skip: ModuleType
+
 .. automodapi:: TSbench.TSmodels.deep_learning.keras_model
     :skip: ForecastingModel
 
