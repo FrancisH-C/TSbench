@@ -1,5 +1,10 @@
 """Metrics for evaluating time-series models."""
 
+from TSbench.metrics.comparison import (
+    DieboldMarianoResult,
+    diebold_mariano,
+    loss_differential,
+)
 from TSbench.metrics.regression import mae, mape, mse, r2, rmse, smape
 from TSbench.metrics.stylized_facts import (
     excess_kurtosis,
@@ -15,6 +20,9 @@ __all__ = [
     "mape",
     "smape",
     "r2",
+    "diebold_mariano",
+    "loss_differential",
+    "DieboldMarianoResult",
     "excess_kurtosis",
     "volatility_clustering",
     "ljung_box",

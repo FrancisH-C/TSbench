@@ -259,3 +259,37 @@ Replication ``k`` of a series is stored under the ID ``f"{ID}_rep{k}"``. With a
 and ``k``: it is the same whatever the number of replications, the other models
 or the order in which they run. Without a seed, the replications follow one
 another in the generator of each model.
+
+Comparing forecasters
+~~~~~~~~~~~~~~~~~~~~~
+
+A smaller error is not always a significant one. ``diebold_mariano()`` tests,
+for every pair of models of the forecast stage, the null hypothesis that they
+are equally accurate (Diebold and Mariano, 1995), with the small-sample
+correction of Harvey, Leybourne and Newbold (1997). It matches ``dm.test`` of
+the R package forecast.
+
+.. code:: python
+
+   table = exp.diebold_mariano()                    # every pair of forecasters
+   table = exp.diebold_mariano(baseline="Constant") # each model against Constant
+   table = exp.diebold_mariano(loss="absolute", alternative="less")
+
+Each row holds a series, a pair ``model_1`` and ``model_2``, the number ``n`` of
+timestamps, ``mean_difference`` (the mean loss of ``model_1`` minus that of
+``model_2``), the ``statistic`` and the ``p_value``.
+
+The test assumes that every forecast is made ``h`` steps ahead (``h=1`` by
+default). A rolling window on the timestamp axis with ``test_size=1`` makes one
+one-step-ahead forecast at every timestamp; without one, the forecasts are the
+steps ``1, ..., T`` from a single origin, which do not share a horizon. With
+replications, every replication is tested, and the share of replications that
+reject estimates the size or the power of the test:
+
+.. code:: python
+
+   table = exp.diebold_mariano(baseline="Constant")
+   rejected = table["p_value"] < 0.05
+   rejected.groupby([table["series"], table["model_1"]]).mean()
+
+``TSbench.metrics.diebold_mariano`` runs the same test on arrays.
