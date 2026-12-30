@@ -111,6 +111,34 @@ def test_set_data_keeps_the_timestamps_of_a_dataframe():
     assert _timestamps(model) == [105, 106]
 
 
+def test_set_data_keeps_the_features_of_the_model():
+    """A model takes a series with more features than its own, and keeps its
+    features by name, whatever their order."""
+    garch = GARCH(A=[0.1], B=[0.8], C=0.2, rg=Generator(PCG64(1)))
+    df = garch.generate(20)
+    df["other"] = 1.0
+
+    model = Constant()
+    model.set_data(df)
+    assert list(model.get_data().columns) == ["returns"]
+    np.testing.assert_array_equal(model.get_data()["returns"], df["returns"])
+    model.train()
+    assert model.constant == pytest.approx(df["returns"].mean())
+
+    reordered = GARCH(A=[0.1], B=[0.8], C=0.2, feature_label=["vol", "returns"])
+    reordered.set_data(df)
+    np.testing.assert_array_equal(reordered.get_data()["vol"], df["vol"])
+    np.testing.assert_array_equal(reordered.get_data()["returns"], df["returns"])
+
+
+def test_set_data_renames_other_features():
+    """A series without the features of the model takes its names."""
+    source = Constant(constant=np.array([1.0]), feature_label=["x"])
+    model = Constant(constant=np.array([2.0]))
+    model.set_data(source.generate(3))
+    assert list(model.get_data().columns) == ["returns"]
+
+
 def test_set_data_resets_the_timestamps_of_an_array():
     model = Constant(constant=np.array([2.0]))
     model.set_data(np.ones(3))

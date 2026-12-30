@@ -190,7 +190,11 @@ class BaseModel:
 
         Args:
             data (AnyData, optional): The data. None or empty data removes the
-                model's data.
+                model's data. Of a DataFrame that has every feature of
+                `feature_label` among its columns, the model keeps these
+                features, in this order: a model can take a series with more
+                features than its own, such as a forecaster of the returns of
+                a GARCH series, which also holds "vol".
             reset_timestamp (bool): For data without timestamps, such as an
                 array, whether they start at 0 (default) or after the last
                 timestamp of the model's data. A DataFrame with timestamps,
@@ -203,6 +207,11 @@ class BaseModel:
             self.point_process.set_current_timestamp(current_timestamp=0)
             self.loader.add_data(data=None, ID=str(self), collision=collision)
             return self.get_data()
+        if isinstance(data, pd.DataFrame) and set(self.feature_label) <= set(
+            data.columns
+        ):
+            # the features of the model, by name
+            data = data[list(self.feature_label)]
         if reset_timestamp:
             self.point_process.set_current_timestamp(current_timestamp=0)
         else:

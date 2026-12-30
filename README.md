@@ -75,6 +75,8 @@ print(forecast)
 
 Full documentation is available at **[francish-c.github.io/TSbench](https://francish-c.github.io/TSbench/)**.
 
+A [case study](https://francish-c.github.io/TSbench/case_study.html) runs TSbench from end to end: forecasters of the volatility of a portfolio whose correlation changes, scored over 100 replications against the true volatility and against the returns, and compared by Diebold-Mariano tests and model confidence sets.
+
 Example notebooks:
 
 - [TSdata usage](notebooks/TSdata/example_TSdata.ipynb) — loading, storing, and querying time series data

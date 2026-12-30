@@ -14,6 +14,9 @@ shape, and :doc:`more` for how data is stored). Run them with ``python``:
    python examples/experiments/volatility.py  # volatility forecasts of arch models
    python examples/experiments/template.py    # annotated full template (every config knob)
 
+The :doc:`case_study`, in ``examples/case_study/``, puts these pieces together
+in a complete study, with a generator and forecasters of its own.
+
 ``minimal.py`` — generate, then forecast
 ----------------------------------------------------
 

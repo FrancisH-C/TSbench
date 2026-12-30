@@ -23,6 +23,7 @@ Contents
    quickstart
    installation
    examples
+   case_study
    validation
    more
    api

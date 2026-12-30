@@ -4,6 +4,9 @@
 *.pkl
 *.json
 *.csv
+# but the results and the figures of the case study
+!examples/case_study/results/*.csv
+!docs/source/case_study/*.png
 temp-plot.html
 **/data/
 **/subset_data/
