@@ -9,6 +9,9 @@ from TSbench.TSmodels.simple import Constant
 
 # R is needed only to train or forecast: rpy2 and R are imported on first use
 from TSbench.TSmodels.R import rGARCH
+
+# arch is imported when an ArchModel is created
+from TSbench.TSmodels.adapters import ArchModel
 from TSbench.TSmodels.point_process import Deterministic, PointProcess
 
 __all__ = [
@@ -21,6 +24,7 @@ __all__ = [
     "GeneratorModel",
     "Model",
     "rGARCH",
+    "ArchModel",
     "Constant",
     "Deterministic",
     "PointProcess",
