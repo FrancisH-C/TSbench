@@ -15,7 +15,7 @@ from TSbench.metrics import (
     pinball_loss,
     qlike_std,
 )
-from TSbench.TSmodels import GARCH
+from TSbench.TSmodels import GARCH, Constant
 from TSbench.TSmodels.models import ForecastingModel
 
 N = 120
@@ -210,3 +210,33 @@ class TestConfig:
         assert metric_name(partial(pinball_loss, quantile=0.1)) == (
             "pinball_loss(quantile=0.1)"
         )
+
+
+def test_forecaster_of_fewer_features(tmp_path):
+    """A forecaster of the returns only takes the GARCH series, with "vol"."""
+    constant = Constant()
+    window = {"end_index": TRAIN_END}
+    config = ExperimentConfig(
+        general=General(data_path=str(tmp_path)),
+        generate=Stage(
+            models=[GARCH(A=[0.1], B=[0.8], C=0.2, rg=Generator(PCG64(1)))],
+            params={"N": N},
+        ),
+        train=Stage(models=[constant], input_loaders_params=window),
+        forecast=Stage(
+            models=[constant], params={"T": N - TRAIN_END}, input_loaders_params=window
+        ),
+        output=Output(metrics=[mae]),
+    )
+    exp = Experiment(config)
+    exp.run()
+
+    df = exp._output_df().xs("GARCH", level="ID")
+    actual = df["returns"].to_numpy(dtype=float)
+    forecast = df["returns_Constant"].to_numpy(dtype=float)[TRAIN_END:]
+    assert set(exp.results["GARCH"]["Constant"]) == {"returns"}
+    assert exp.results["GARCH"]["Constant"]["returns"]["mae"] == pytest.approx(
+        mae(actual[TRAIN_END:], forecast)
+    )
+    # the constant is the mean of the training returns
+    np.testing.assert_allclose(forecast, actual[:TRAIN_END].mean())
