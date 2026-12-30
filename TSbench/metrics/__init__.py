@@ -2,8 +2,11 @@
 
 from TSbench.metrics.comparison import (
     DieboldMarianoResult,
+    ModelConfidenceSetResult,
     diebold_mariano,
     loss_differential,
+    model_confidence_set,
+    pointwise_loss,
 )
 from TSbench.metrics.regression import mae, mape, mse, r2, rmse, smape
 from TSbench.metrics.stylized_facts import (
@@ -23,6 +26,9 @@ __all__ = [
     "diebold_mariano",
     "loss_differential",
     "DieboldMarianoResult",
+    "model_confidence_set",
+    "ModelConfidenceSetResult",
+    "pointwise_loss",
     "excess_kurtosis",
     "volatility_clustering",
     "ljung_box",

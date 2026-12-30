@@ -4,7 +4,11 @@ import zlib
 
 from TSbench.TSdata.TSloader import LoaderTSdf, LoadersProcess
 from TSbench.experiment.config import ExperimentConfig
-from TSbench.metrics.comparison import diebold_mariano
+from TSbench.metrics.comparison import (
+    diebold_mariano,
+    model_confidence_set,
+    pointwise_loss,
+)
 import numpy as np
 import pandas as pd
 from numpy.random import PCG64, Generator
@@ -840,6 +844,114 @@ class Experiment:
                     rows.append((
                         series, replication, ID, base, model_1, model_2, n,
                         mean_difference, statistic, p_value,
+                    ))
+        return pd.DataFrame(rows, columns=columns)
+
+    def model_confidence_set(
+        self,
+        loss="squared",
+        alpha=0.1,
+        statistic="range",
+        reps=1000,
+        block_size=None,
+        bootstrap="stationary",
+        seed=None,
+    ):
+        """Model confidence sets of the models of the forecast stage.
+
+        For each ID and feature of the output data, the model confidence set
+        of Hansen, Lunde and Nason (2011) of the models that forecast that
+        feature (see `TSbench.metrics.model_confidence_set`) holds the best of
+        them with probability at least ``1 - alpha``. It is computed on the
+        timestamps where the actual values and every forecast are known. With
+        several dimensions, the loss at a timestamp is the mean of the losses
+        of its dimensions.
+
+        The bootstrap keeps the dependence between timestamps, as for a
+        sequence of forecasts from a rolling window on the timestamp axis.
+        With replications (see ``Stage.replications``), every replication has
+        its set, and the share of replications whose set holds a model
+        estimates how often the procedure keeps it.
+
+        Args:
+            loss: ``"squared"`` (default), ``"absolute"``, or a function of
+                ``(y_true, y_pred)`` that returns the loss of each value.
+            alpha: The level of the sets. Default is 0.1.
+            statistic: ``"range"`` (default) or ``"max"``.
+            reps: The number of bootstrap samples. Default is 1000.
+            block_size: The mean length of a block of the bootstrap. Default
+                is the square root of the number of timestamps.
+            bootstrap: ``"stationary"`` (default), ``"circular"`` or
+                ``"moving block"``.
+            seed: The seed of the bootstraps. The bootstrap of an ID and a
+                feature draws from a generator seeded from the seed, the ID
+                and the feature, so that it does not depend on the other IDs.
+                Default is None, a fresh seed.
+
+        Returns:
+            pd.DataFrame: One row per ID, feature and model, with the columns
+            ``series``, ``replication`` and ``ID`` (as in ``results_frame``),
+            ``feature``, ``model``, ``n`` (the number of timestamps),
+            ``mean_loss``, ``p_value`` (the MCS p-value) and ``included``
+            (whether the set at level ``alpha`` holds the model). The models
+            of an ID and a feature are in the order of the forecast stage.
+
+        """
+        columns = [
+            "series", "replication", "ID", "feature", "model", "n",
+            "mean_loss", "p_value", "included",
+        ]
+        try:
+            df = self._output_df()
+        except Exception:
+            return pd.DataFrame(columns=columns)
+        if df is None or df.empty:
+            return pd.DataFrame(columns=columns)
+
+        model_names = list(dict.fromkeys(str(m) for m in self.forecast.models))
+        forecasts = {}
+        for ff, base, model_name in self._forecast_features(df):
+            forecasts.setdefault(base, {})[model_name] = ff
+
+        rows = []
+        for ID in np.unique(df.index.get_level_values("ID")):
+            id_df = df.xs(ID, level="ID")
+            series, replication = self._split_replication_ID(ID)
+            for base, per_model in forecasts.items():
+                models = [name for name in model_names if name in per_model]
+                if len(models) < 2:
+                    continue
+                # one row per timestamp, one column per dimension
+                wide = id_df[[base] + [per_model[name] for name in models]]
+                wide = wide.unstack("dim")
+                y_true = wide[base].to_numpy(dtype=float)
+                losses = np.column_stack([
+                    pointwise_loss(
+                        y_true, wide[per_model[name]].to_numpy(dtype=float), loss
+                    )
+                    for name in models
+                ])
+                losses = losses[~np.isnan(losses).any(axis=1)]
+                n = len(losses)
+                if n < 2:
+                    continue
+                if seed is None:
+                    rg = np.random.default_rng()
+                else:
+                    rg = Generator(PCG64(np.random.SeedSequence(
+                        seed,
+                        spawn_key=(zlib.crc32(str(ID).encode()),
+                                   zlib.crc32(str(base).encode())),
+                    )))
+                result = model_confidence_set(
+                    losses, alpha=alpha, statistic=statistic, reps=reps,
+                    block_size=block_size, bootstrap=bootstrap, seed=rg,
+                )
+                for k, name in enumerate(models):
+                    rows.append((
+                        series, replication, ID, base, name, n,
+                        float(losses[:, k].mean()), float(result.p_values[k]),
+                        k in result.included,
                     ))
         return pd.DataFrame(rows, columns=columns)
 

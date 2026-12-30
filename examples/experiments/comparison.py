@@ -1,14 +1,17 @@
-"""Diebold-Mariano tests: is a forecaster significantly more accurate?
+"""Compare forecasters: Diebold-Mariano tests and the model confidence set.
 
 A rolling window on the timestamp axis refits every forecaster on the series up
 to each timestamp, from the 100th on, and forecasts the next one, so that every
-forecast is one step ahead. ``Experiment.diebold_mariano()`` then tests, for
-each forecaster against the Constant baseline, the null hypothesis that the two
-are equally accurate.
+forecast is one step ahead. Then:
+
+- ``Experiment.diebold_mariano()`` tests, for every pair of forecasters, the
+  null hypothesis that the two are equally accurate;
+- ``Experiment.model_confidence_set()`` gives the set of forecasters that holds
+  the best of them with probability at least 90%.
 
 Run from the repo root::
 
-    python examples/experiments/diebold_mariano.py
+    python examples/experiments/comparison.py
 """
 
 from pathlib import Path
@@ -26,7 +29,7 @@ from TSbench.experiment import (
 from TSbench.metrics import mae, rmse
 from TSbench.TSmodels import ARMA, Constant
 
-DATA_PATH = str(Path(__file__).parent / "data" / "diebold_mariano")
+DATA_PATH = str(Path(__file__).parent / "data" / "comparison")
 
 N = 200  # length of the series
 FIRST_TRAIN = 100  # timestamps in the first training window
@@ -73,3 +76,8 @@ if __name__ == "__main__":
     # One-sided, against the baseline: is model_1 more accurate than Constant?
     one_sided = exp.diebold_mariano(baseline="Constant", alternative="less")
     print(one_sided[columns].round(4))
+
+    # The model confidence set at level 10%: the models whose MCS p-value is at
+    # least 0.1. The bootstrap draws blocks of 10 timestamps on average.
+    mcs = exp.model_confidence_set(alpha=0.1, block_size=10, seed=2026)
+    print(mcs[["model", "mean_loss", "p_value", "included"]].round(4))

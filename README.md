@@ -16,7 +16,7 @@ TSbench enables a unified *generate-and-benchmark* workflow where models serve a
 - **Structured time series storage** — `(ID, timestamp, dim)` MultiIndex Parquet-backed data layer with metadata tracking
 - **Cross-language integration** — R model wrappers (rGARCH, with R's rugarch, through rpy2 or Rscript) for direct Python/R comparison
 - **Reproducible experiments** — seeded RNG (PCG64), Monte Carlo replications of the data-generating process, configurable pipeline, parallel processing via joblib
-- **Forecast comparison** — Diebold-Mariano tests between forecasters, with the Harvey-Leybourne-Newbold correction, checked against R's `forecast::dm.test`
+- **Forecast comparison** — Diebold-Mariano tests between forecasters, with the Harvey-Leybourne-Newbold correction, checked against R's `forecast::dm.test`, and the model confidence set of Hansen, Lunde and Nason, checked against `arch`
 
 ## Quick Start
 
