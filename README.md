@@ -35,7 +35,7 @@ python -m pip install TSbench
 The bracketed extras are optional and can be combined (e.g. `"TSbench[arch,notebook]"`):
 
 ```shell
-python -m pip install "TSbench[notebook]" # + ipywidgets, for the notebooks and visualize_loader
+python -m pip install "TSbench[notebook]" # + ipywidgets, for visualize_loader
 python -m pip install "TSbench[arch]"     # + arch, for ArchModel
 python -m pip install "TSbench[R]"        # + rpy2, for rGARCH (see R Integration below)
 python -m pip install "TSbench[keras]"    # + TensorFlow, for the Keras models
