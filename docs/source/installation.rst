@@ -24,6 +24,21 @@ from the system Python.
    conda create -n TSbench python=3.10
    conda activate TSbench
 
+Then install TSbench from PyPI:
+
+.. code-block:: shell
+
+   python -m pip install TSbench
+
+To work on TSbench itself, install it from a clone of the repository, in
+editable mode, with the dependencies of the tests:
+
+.. code-block:: shell
+
+   git clone https://github.com/FrancisH-C/TSbench
+   cd TSbench
+   python -m pip install -e .[test]
+
 To expose the environment as a Jupyter kernel:
 
 .. code-block:: shell
@@ -36,14 +51,14 @@ To expose the environment as a Jupyter kernel:
 
 .. code-block:: shell
 
-   python -m pip install .[notebook]
+   python -m pip install "TSbench[notebook]"
 
 ``ArchModel``, the volatility models of the package
 `arch <https://arch.readthedocs.io/>`_, needs the ``arch`` extra:
 
 .. code-block:: shell
 
-   python -m pip install .[arch]
+   python -m pip install "TSbench[arch]"
 
 R support (rGARCH)
 ------------------
@@ -181,8 +196,8 @@ With your virtual environment active:
 
 .. code-block:: shell
 
-   python -m pip install .[R]        # or  .[all]  for everything
-   python -m pip install -e .[R]     # editable install for development
+   python -m pip install "TSbench[R]"   # or  "TSbench[all]"  for everything
+   python -m pip install -e .[R]        # editable install, from a clone
 
 Verifying the installation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -299,11 +314,12 @@ there, and the ``[R]`` extra installs nothing on Windows.
 
       Rscript -e "install.packages(c('jsonlite','rugarch'), repos='https://cloud.r-project.org')"
 
-4. Install TSbench, then run the R-marked tests:
+4. Install TSbench from a clone of the repository, with the dependencies of
+   the tests, then run the R-marked tests:
 
    .. code-block:: shell
 
-      python -m pip install .
+      python -m pip install -e .[test]
       python -m pytest --run-R
 
    The tests of the ``rpy2`` backend are skipped.
@@ -318,7 +334,7 @@ AUR (``r-rugarch``, ``r-jsonlite``) or use the manual route below:
 
    sudo pacman -S gcc-fortran tcl tk
    R -e 'install.packages(c("jsonlite","rugarch"), repos="https://cloud.r-project.org")'
-   python -m pip install .[R]
+   python -m pip install "TSbench[R]"
 
 **Any distribution (manual).** Install a recent R (≥ 4.5.0) through your
 package manager, then:
@@ -326,4 +342,4 @@ package manager, then:
 .. code-block:: shell
 
    R -e 'install.packages(c("jsonlite","rugarch"), repos="https://cloud.r-project.org")'
-   python -m pip install .[R]
+   python -m pip install "TSbench[R]"

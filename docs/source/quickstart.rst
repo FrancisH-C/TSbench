@@ -4,14 +4,8 @@ Quickstart
 Installation
 ------------
 
-See :doc:`installation` for dependency extras, R support, and alternative
-environment setups.
-
-#. Clone the package
-
-   .. code:: shell
-
-      git clone "https://github.com/FrancisH-C/TSbench"
+See :doc:`installation` for dependency extras, R support, alternative
+environment setups, and the installation from a clone, for development.
 
 #. Create and activate a virtual environment
 
@@ -20,11 +14,11 @@ environment setups.
       python -m venv .venv
       source .venv/bin/activate
 
-#. Run the installation from the package root folder
+#. Install TSbench from PyPI
 
    .. code:: shell
 
-      python -m pip install -e .
+      python -m pip install TSbench
 
 Basics
 ------

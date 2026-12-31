@@ -52,6 +52,16 @@ The built site will be in `docs/build/html/`.
 2. Open a pull request against the `dev` branch with a clear description of the changes.
 3. Keep pull requests focused on a single change.
 
+## Releasing
+
+Maintainers publish a release in this order:
+
+1. Set the new version in `pyproject.toml`, `docs/source/conf.py` and `CITATION.cff` (`tests/test_version.py` checks that they agree). Merge it into `dev`, then into `main`.
+2. Create a GitHub release from `main`, with the tag `v<version>`, such as `v0.4.1`.
+3. Publishing the release runs the workflow `.github/workflows/publish.yml`. It builds the package, checks that the tag is the version of the package, and uploads the package to [PyPI](https://pypi.org/project/TSbench/). Zenodo archives the release and gives it a DOI.
+
+A version uploaded to PyPI can never be replaced. To try a release first, run the workflow "Build and publish" by hand, from the Actions tab: it uploads the package to [TestPyPI](https://test.pypi.org/project/TSbench/).
+
 ## Reporting Issues
 
 Use the [GitHub issue tracker](https://github.com/FrancisH-C/TSbench/issues) to report bugs or request features. When reporting a bug, please include:

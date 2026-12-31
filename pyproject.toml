@@ -1,5 +1,6 @@
 [build-system]
-requires = ["setuptools>=64", "wheel"]
+# setuptools 77 reads the license as an SPDX expression
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,16 +8,30 @@ name = "TSbench"
 version = "0.4.0"
 description = "A framework for benchmarking time series forecasting and generation models."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
-authors = [{ name = "Francis Huot-Chantal" }]
+authors = [{ name = "Francis Huot-Chantal" }, { name = "Fabian Bastin" }]
+keywords = [
+    "time series",
+    "forecasting",
+    "simulation",
+    "benchmark",
+    "volatility",
+    "GARCH",
+    "financial mathematics",
+]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
-    "Operating System :: OS Independent",
-    "License :: OSI Approved :: MIT License",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    "Topic :: Scientific/Engineering :: Mathematics",
 ]
 dependencies = [
     "numpy",
@@ -51,6 +66,10 @@ all = [
 
 [project.urls]
 Homepage = "https://github.com/FrancisH-C/TSbench"
+Documentation = "https://francish-c.github.io/TSbench/"
+Source = "https://github.com/FrancisH-C/TSbench"
+Issues = "https://github.com/FrancisH-C/TSbench/issues"
+Changelog = "https://github.com/FrancisH-C/TSbench/releases"
 
 [tool.setuptools.packages.find]
 include = ["TSbench*"]
