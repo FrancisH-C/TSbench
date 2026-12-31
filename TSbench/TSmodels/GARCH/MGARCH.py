@@ -125,6 +125,60 @@ class VEC_GARCH(GARCH):
             collision=collision,
         )
 
+    def conditional_forecast(self, history: np.ndarray, T: int) -> np.ndarray:
+        """Optimal forecast of the next `T` observations, knowing the process.
+
+        The forecast of the returns is their mean, `drift`, and that of the
+        volatility features the Cholesky factor of the conditional covariance
+        expected at each horizon. It is exact: the history holds the Cholesky
+        factors of the conditional covariances.
+
+        Args:
+            history (np.ndarray): The returns and the Cholesky factors of their
+                conditional covariances, of shape `(n, dim, 1 + dim)`.
+            T (int): Number of observations to forecast.
+
+        Returns:
+            np.ndarray: Of shape `(T, dim, 1 + dim)`.
+
+        Raises:
+            ValueError: If a covariance that the forecast needs is missing.
+
+        """
+        history = np.asarray(history, dtype=float)
+        n = len(history)
+        if np.isnan(history[max(n - self.lag, 0) :]).any():
+            raise ValueError(
+                f"The oracle of {self} needs the last returns and the Cholesky "
+                "factors of their conditional covariances"
+            )
+        A = np.reshape(self.A, (self.q, self.dim, self.dim))
+        B = np.reshape(self.B, (self.p, self.dim, self.dim))
+        epsilon = history[:, :, 0] - self.drift
+        L = history[:, :, 1:]
+        # the outer products of the errors to come are expected to be the
+        # covariances
+        outer = np.concatenate(
+            [
+                np.einsum("ti,tj->tij", epsilon, epsilon),
+                np.zeros((T, self.dim, self.dim)),
+            ]
+        )
+        H = np.concatenate(
+            [np.einsum("tij,tkj->tik", L, L), np.zeros((T, self.dim, self.dim))]
+        )
+        forecast = np.empty((T, self.dim, 1 + self.dim))
+        forecast[:, :, 0] = self.drift
+        for t in range(n, n + T):
+            H[t] = (
+                self.C
+                + sum(A[j] * outer[t - j - 1] for j in range(min(self.q, t)))
+                + sum(B[j] * H[t - j - 1] for j in range(min(self.p, t)))
+            )
+            outer[t] = H[t]
+            forecast[t - n, :, 1:] = cholesky(H[t])
+        return forecast
+
     def generate_ar(self, H: np.ndarray, t: int) -> np.ndarray:
         """Generate the VEC-GARCH autoregressive process.
 
@@ -180,6 +234,21 @@ class VEC_SPD_GARCH(VEC_GARCH):
 
     def check_weights(self) -> None:
         """Accept any weights: `generate` makes the covariance positive definite."""
+
+    def conditional_forecast(self, history: np.ndarray, T: int) -> np.ndarray:
+        """Not available: the recursion cannot be recovered from the series.
+
+        When `generate` translates the diagonal, the covariance it records is no
+        longer the recursion that the next covariance follows.
+
+        Raises:
+            NotImplementedError: Always.
+
+        """
+        raise NotImplementedError(
+            "VEC_SPD_GARCH has no oracle forecast: its recursion cannot be "
+            "recovered from the covariances when the diagonal was translated"
+        )
 
     def generate(
         self,
@@ -336,6 +405,71 @@ class DCC_GARCH(GeneratorModel):
         )
 
     set_feature_label = GARCH.set_feature_label
+
+    def conditional_forecast(self, history: np.ndarray, T: int) -> np.ndarray:
+        """Optimal forecast of the next observation, knowing the process.
+
+        The forecast of the returns is 0, their mean, and that of the volatility
+        features the Cholesky factor of the next conditional covariance. It is
+        exact: the history holds the Cholesky factors of the conditional
+        covariances, from which the variances, the standardized returns and the
+        correlation follow.
+
+        Args:
+            history (np.ndarray): The returns and the Cholesky factors of their
+                conditional covariances, of shape `(n, dim, 1 + dim)`.
+            T (int): Number of observations to forecast: 1 only, since the
+                correlation of the next steps has no closed form.
+
+        Returns:
+            np.ndarray: Of shape `(1, dim, 1 + dim)`.
+
+        Raises:
+            ValueError: If `T` is not 1, if the history has fewer than 2
+                observations, or if the last ones are missing.
+
+        """
+        if T != 1:
+            raise ValueError(
+                f"The oracle of {self} forecasts one step only: use T=1, such as "
+                "in a rolling window with test_size=1"
+            )
+        history = np.asarray(history, dtype=float)
+        n = len(history)
+        lag = max(max(garch.lag for garch in self.univariate), 2)
+        if n < 2 or np.isnan(history[max(n - lag, 0) :]).any():
+            raise ValueError(
+                f"The oracle of {self} needs the last {lag} returns and the "
+                "Cholesky factors of their conditional covariances"
+            )
+        epsilon = history[:, :, 0]
+        L = history[:, :, 1:]
+        H = np.einsum("tij,tkj->tik", L, L)
+        h = np.diagonal(H, axis1=1, axis2=2)
+        sd = np.sqrt(h[-1])
+
+        # the next variances, by the univariate GARCH
+        h_next = np.array(
+            [
+                garch.variance_forecast(epsilon[:, i], h[:, i], 1)[0]
+                for i, garch in enumerate(self.univariate)
+            ]
+        )
+        # the next correlation, by the update rule, from the last one
+        R0 = self.R
+        u = np.zeros((self.dim, n + 1))
+        u[:, :n] = (epsilon / np.sqrt(h)).T
+        self.R = H[-1] / np.outer(sd, sd)
+        try:
+            self.update_rule(z=u, R0=R0, t=n, theta1=self.theta1, theta2=self.theta2)
+            R = self.R
+        finally:
+            self.R = R0
+
+        D = np.diag(np.sqrt(h_next))
+        forecast = np.zeros((1, self.dim, 1 + self.dim))
+        forecast[0, :, 1:] = cholesky(D @ R @ D)
+        return forecast
 
     def __repr__(self) -> str:
         """GARCH info by dimension."""

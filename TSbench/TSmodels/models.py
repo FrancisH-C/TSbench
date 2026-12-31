@@ -408,6 +408,47 @@ class GeneratorModel(BaseModel):
         """
         pass
 
+    def conditional_forecast(self, history: np.ndarray, T: int) -> np.ndarray:
+        """Optimal forecast of the next `T` observations, knowing the process.
+
+        `Oracle` forecasts with it. The forecasts of the returns are their
+        conditional means, and those of the volatility features the conditional
+        standard deviations (or the Cholesky factor of the conditional
+        covariance, for features such as "vol0" and "vol1").
+
+        Args:
+            history (np.ndarray): The observations of the series, of shape
+                `(n, dim, features)`, with the features of `feature_label`, in
+                this order.
+            T (int): Number of observations to forecast.
+
+        Returns:
+            np.ndarray: The forecasts, of shape `(T, dim, features)`, with the
+                features of `oracle_feature_label`.
+
+        Raises:
+            NotImplementedError: If the model has no oracle forecast.
+
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__} has no oracle forecast (conditional_forecast)"
+        )
+
+    def oracle_feature_label(self) -> np.ndarray:
+        """Features of `conditional_forecast`.
+
+        Those of the model, and "vol", the conditional standard deviation, for a
+        model with no volatility feature.
+
+        Returns:
+            np.ndarray: The names of the features.
+
+        """
+        features = list(self.feature_label)
+        if not any(str(feature).startswith("vol") for feature in features):
+            features.append("vol")
+        return np.array(features)
+
 
 class ForecastingModel(BaseModel):
     """Model used to forecast timeseries.
