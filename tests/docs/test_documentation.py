@@ -7,6 +7,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pytest
+from joblib.externals.loky import get_reusable_executor
 
 ROOT = Path(__file__).parents[2]
 PAGES = ["README.md", "docs/source/quickstart.rst", "docs/source/more.rst"]
@@ -47,6 +48,19 @@ def _notebook_blocks(text):
 BLOCKS = {".md": _markdown_blocks, ".rst": _rst_blocks, ".ipynb": _notebook_blocks}
 
 
+@pytest.fixture
+def new_workers():
+    """New joblib workers, in the current directory of the test.
+
+    joblib keeps its workers from one call to the next, in the directory where
+    they started, while the documentation uses relative paths.
+    """
+    get_reusable_executor().shutdown(wait=True)
+    yield
+    get_reusable_executor().shutdown(wait=True)
+
+
+@pytest.mark.usefixtures("new_workers")
 @pytest.mark.parametrize("name", PAGES + NOTEBOOKS)
 def test_code_runs(name, tmp_path, monkeypatch):
     """The blocks run in order, in one namespace, as a reader would run them."""
