@@ -44,7 +44,9 @@ Draw 50 independent series from an ARMA(2,1) process, score a Constant
 baseline, an ARMA(2,1) and a misspecified AR(1) on each of them, and summarize
 the metrics over the replications. Comparing the forecasters replication by
 replication, from ``Experiment.results_frame()``, is more precise than comparing
-their means.
+their means. ``Experiment.excess_summary()`` gives the loss of each forecaster
+in excess of that of the ``Oracle``, which forecasts with the true process: the
+part of its loss that a better model could remove.
 
 .. literalinclude:: ../../examples/experiments/monte_carlo.py
    :language: python
