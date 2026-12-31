@@ -36,7 +36,7 @@ Install from the package root. The bracketed extras are optional and can be comb
 ```shell
 python -m pip install .[test]     # + test suite dependencies (pytest)
 python -m pip install .[docs]     # + Sphinx documentation toolchain
-python -m pip install .[notebook] # + ipywidgets, for the notebooks and visualize_loader
+python -m pip install .[notebook] # + ipywidgets, for visualize_loader
 python -m pip install .[arch]     # + arch, for ArchModel
 python -m pip install .[all]      # everything (test + docs + notebook + R + keras + arch)
 python -m pip install -e .[all]   # editable install for development
