@@ -310,13 +310,54 @@ class ArchModel(Model):
             ValueError: If the model has no parameters, from `train` or `coef`.
 
         """
+        mean, std = self._forecast(self.returns(), T)
+        return self.set_data(
+            data=[mean.reshape(T, 1), std.reshape(T, 1)],
+            reset_timestamp=reset_timestamp,
+            collision=collision,
+        )
+
+    def conditional_forecast(self, history: np.ndarray, T: int) -> np.ndarray:
+        """Optimal forecast of the next `T` observations, knowing the process.
+
+        The forecast of `forecast` with the parameters `coef`, which generate
+        the series: the conditional means of the returns and their standard
+        deviations, as arch computes them with `method`. arch recovers the
+        conditional variances from the returns, from a backcast of the first
+        one: its error decays geometrically with the length of the history.
+
+        Args:
+            history (np.ndarray): The returns and their conditional standard
+                deviations, of shape `(n, 1, 2)`. Only the returns are read.
+            T (int): Number of observations to forecast.
+
+        Returns:
+            np.ndarray: Of shape `(T, 1, 2)`.
+
+        """
+        returns = np.asarray(history, dtype=float)[:, 0, 0]
+        mean, std = self._forecast(returns[~np.isnan(returns)], T)
+        return np.stack([mean.reshape(T, 1), std.reshape(T, 1)], axis=2)
+
+    def _forecast(self, returns: np.ndarray, T: int) -> tuple[np.ndarray, np.ndarray]:
+        """Conditional means and standard deviations of the next `T` returns.
+
+        Args:
+            returns (np.ndarray): The returns, of shape `(n,)`.
+            T (int): Number of observations to forecast.
+
+        Returns:
+            tuple[np.ndarray, np.ndarray]: The means and the standard
+                deviations, each of shape `(T,)`.
+
+        """
         params = self._params()
         random_state = None
         if self.method == "bootstrap":
             # a RandomState on the generator of the model, which arch needs
             random_state = np.random.RandomState(self.rg.bit_generator)
         # the residuals and variances of the returns with these parameters
-        fixed = self.arch_model(self.returns()).fix(params)
+        fixed = self.arch_model(returns).fix(params)
         forecast = fixed.forecast(
             horizon=T,
             method=self.method,
@@ -326,11 +367,7 @@ class ArchModel(Model):
         )
         mean = forecast.mean.to_numpy()[-1]
         std = np.sqrt(forecast.variance.to_numpy()[-1])
-        return self.set_data(
-            data=[mean.reshape(T, 1), std.reshape(T, 1)],
-            reset_timestamp=reset_timestamp,
-            collision=collision,
-        )
+        return mean, std
 
 
 def _checked_coef(coef: dict[str, float], names: list[str]) -> dict[str, float]:

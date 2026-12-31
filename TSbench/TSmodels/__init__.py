@@ -12,6 +12,7 @@ from TSbench.TSmodels.R import rGARCH
 
 # arch is imported when an ArchModel is created
 from TSbench.TSmodels.adapters import ArchModel
+from TSbench.TSmodels.oracle import Oracle
 from TSbench.TSmodels.point_process import Deterministic, PointProcess
 
 __all__ = [
@@ -26,6 +27,7 @@ __all__ = [
     "rGARCH",
     "ArchModel",
     "Constant",
+    "Oracle",
     "Deterministic",
     "PointProcess",
 ]

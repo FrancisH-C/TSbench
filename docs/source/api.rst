@@ -40,6 +40,10 @@ API
 .. automodapi:: TSbench.TSmodels.simple.constant
     :skip: Model
 
+.. automodapi:: TSbench.TSmodels.oracle
+    :skip: ForecastingModel
+    :skip: GeneratorModel
+
 .. automodapi:: TSbench.TSmodels.R.rGARCH
     :skip: ForecastingModel
 

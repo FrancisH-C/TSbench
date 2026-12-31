@@ -17,6 +17,7 @@ TSbench enables a unified *generate-and-benchmark* workflow where models serve a
 - **Multivariate GARCH family** — VEC-GARCH, VEC-SPD-GARCH, and DCC-GARCH generators, rare in the Python ecosystem
 - **Structured time series storage** — `(ID, timestamp, dim)` MultiIndex Parquet-backed data layer with metadata tracking
 - **Cross-language integration** — R model wrappers (rGARCH, with R's rugarch, through rpy2 or Rscript) for direct Python/R comparison
+- **The oracle** — `Oracle` forecasts a series with the process that generated it and its parameters: the conditional mean and volatility of ARMA, GARCH, VEC-GARCH, DCC-GARCH and `ArchModel`. No forecaster does better on average, so its scores are the floor against which to measure the others
 - **Validated generators** — the paths of ARMA and GARCH are those of statsmodels, `arch`, rugarch and R's `arima.sim` on the same innovations, and every generator has the moments of its process: see the [validation page](https://francish-c.github.io/TSbench/validation.html)
 - **Reproducible experiments** — seeded RNG (PCG64), Monte Carlo replications of the data-generating process, configurable pipeline, parallel processing via joblib
 - **Metrics for point, volatility and probabilistic forecasts** — MASE, QLIKE, CRPS, log score, pinball loss and interval score, checked against R's `scoringRules` and `forecast`, scored on each feature of a forecast

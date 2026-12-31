@@ -30,7 +30,9 @@ Generate a series with an ARMA model, then train and forecast it.
 
 Use an ARMA process as the data-generating "truth", hold out the tail of the
 series, and score a Constant baseline and an ARMA forecaster against the actual
-values with MAE / RMSE.
+values with MAE / RMSE. The ``Oracle`` forecasts with the true process and its
+parameters: no forecaster does better on average, so its scores are the floor
+of the others.
 
 .. literalinclude:: ../../examples/experiments/benchmark.py
    :language: python

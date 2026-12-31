@@ -151,6 +151,68 @@ class GARCH(GeneratorModel):
             collision=collision,
         )
 
+    def conditional_forecast(self, history: np.ndarray, T: int) -> np.ndarray:
+        """Optimal forecast of the next `T` observations, knowing the process.
+
+        The forecast of the returns is their mean, `drift`, and that of "vol"
+        the square root of the conditional variance expected at each horizon.
+        It is exact: the history holds the conditional standard deviations.
+
+        Args:
+            history (np.ndarray): The returns and their conditional standard
+                deviations, of shape `(n, 1, 2)`.
+            T (int): Number of observations to forecast.
+
+        Returns:
+            np.ndarray: Of shape `(T, 1, 2)`.
+
+        """
+        history = np.asarray(history, dtype=float)
+        variance = self.variance_forecast(
+            history[:, 0, 0] - self.drift, history[:, 0, 1] ** 2, T
+        )
+        return np.stack(
+            [np.full((T, 1), self.drift), np.sqrt(variance).reshape(T, 1)], axis=2
+        )
+
+    def variance_forecast(
+        self, epsilon: np.ndarray, h: np.ndarray, T: int
+    ) -> np.ndarray:
+        """Conditional variances expected at the next `T` timestamps.
+
+        Args:
+            epsilon (np.ndarray): The errors, the returns less their mean, of
+                shape `(n,)`.
+            h (np.ndarray): Their conditional variances, of shape `(n,)`.
+            T (int): Number of timestamps to forecast.
+
+        Returns:
+            np.ndarray: The expected conditional variances, of shape `(T,)`.
+
+        Raises:
+            ValueError: If a conditional variance that the forecast needs is
+                missing, such as when the history has no "vol".
+
+        """
+        n = len(epsilon)
+        lags = slice(max(n - self.lag, 0), n)
+        if np.isnan(epsilon[lags]).any() or np.isnan(h[lags]).any():
+            raise ValueError(
+                f"The oracle of {self} needs the last returns and their "
+                "conditional standard deviations, 'vol'"
+            )
+        # the squared errors to come are expected to be their variances
+        squares = np.concatenate([np.asarray(epsilon, dtype=float) ** 2, np.zeros(T)])
+        h = np.concatenate([np.asarray(h, dtype=float), np.zeros(T)])
+        for t in range(n, n + T):
+            h[t] = (
+                self.C[0, 0]
+                + sum(self.A[j] * squares[t - j - 1] for j in range(min(self.q, t)))
+                + sum(self.B[j] * h[t - j - 1] for j in range(min(self.p, t)))
+            )
+            squares[t] = h[t]
+        return h[n:]
+
     def conditional_variance(self, epsilon: np.ndarray, h: np.ndarray, t: int) -> float:
         """Variance at time `t` given the errors and variances before `t`.
 

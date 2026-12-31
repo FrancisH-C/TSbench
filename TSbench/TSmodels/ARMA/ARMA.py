@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional
 import numpy as np
 import statsmodels.api as sm
 from statsmodels.tsa.arima.model import ARIMA
+from statsmodels.tsa.arima_process import arma2ma
 
 from TSbench.TSdata.data import AnyData
 from TSbench.TSmodels.models import Model
@@ -241,6 +242,69 @@ class ARMA(Model):
         for j in reversed(range(self.d)):
             forecast = np.diff(data, n=j, axis=0)[-1] + np.cumsum(forecast, axis=0)
         return forecast
+
+    def conditional_forecast(self, history: np.ndarray, T: int) -> np.ndarray:
+        """Optimal forecast of the next `T` observations, knowing the process.
+
+        The forecast of the returns is their conditional mean given the
+        history, and "vol" its standard deviation. Each dimension is forecast
+        from its own history, since its noise can be recovered from it.
+
+        The forecast is exact for an autoregression. With a moving average, the
+        innovations before the history are unknown and taken as 0: the error
+        this makes decays geometrically with the length of the history, when
+        the moving average is invertible.
+
+        Args:
+            history (np.ndarray): The observations, of shape `(n, dim, 1)`.
+            T (int): Number of observations to forecast.
+
+        Returns:
+            np.ndarray: Of shape `(T, dim, 2)`: the conditional means, and their
+                standard deviations.
+
+        Raises:
+            ValueError: If the history is shorter than `p + d` observations.
+
+        """
+        x = np.asarray(history, dtype=float)[:, :, 0]
+        y = np.diff(x, n=self.d, axis=0)
+        n = len(y)
+        if n < max(self.p, 1):
+            raise ValueError(
+                f"The oracle of {self} needs at least {max(self.p, 1) + self.d} "
+                "observations"
+            )
+        phi = self.ar[:, 1:]  # weights of the recursion
+        theta = self.ma
+        mean = np.empty((T, self.dim))
+        std = np.empty((T, self.dim))
+        for k in range(self.dim):
+            # the innovations of the history, 0 before the first p observations
+            e = np.zeros(n + T)
+            values = np.concatenate([y[:, k], np.zeros(T)])
+            for t in range(n + T):
+                ar = sum(phi[k, i - 1] * values[t - i] for i in range(1, self.p + 1))
+                ma = sum(
+                    theta[k, j] * e[t - j] for j in range(1, self.q + 1) if t - j >= 0
+                )
+                if t < n:
+                    if t >= self.p:
+                        e[t] = (values[t] - self.drift - ar - ma) / theta[k, 0]
+                else:
+                    # the innovations to come have mean 0
+                    values[t] = self.drift + ar + ma
+            mean[:, k] = values[n:]
+
+            # MA(infinity) weights of the series, integrated d times
+            psi = arma2ma(np.r_[1, -phi[k]], theta[k], lags=T)
+            for _ in range(self.d):
+                psi = np.cumsum(psi)
+            variance = self.variance * self.sigma[k, k]
+            std[:, k] = np.sqrt(variance * np.cumsum(psi**2))
+        if self.d > 0:
+            mean = self.integrate(mean, x)
+        return np.stack([mean, std], axis=2)
 
     def params(self) -> Dict[str, Any]:
         """Constructor arguments of the ARMA model.

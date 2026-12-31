@@ -5,6 +5,11 @@ the tail of the series, train a Constant baseline and an ARMA model on the
 rest, forecast the held-out tail with each, and score the forecasts against
 the actual values with MAE / RMSE.
 
+The oracle forecasts with the true process and its parameters: no forecaster
+does better on average, so its scores are the floor of the others. On a single
+series of 20 points, chance can still rank another first: ``monte_carlo.py``
+averages over many series.
+
 Run from the repo root::
 
     python examples/experiments/benchmark.py
@@ -20,7 +25,7 @@ from numpy.random import Generator, PCG64
 
 from TSbench.experiment import Experiment, ExperimentConfig, General, Stage, Output
 from TSbench.metrics import mae, rmse
-from TSbench.TSmodels import ARMA, Constant
+from TSbench.TSmodels import ARMA, Constant, Oracle
 
 DATA_PATH = str(Path(__file__).parent / "data" / "benchmark")
 
@@ -40,13 +45,16 @@ dgp = ARMA(
 # Competing forecasters.
 constant = Constant(rg=Generator(PCG64(2)), dim_label=["d0"], feature_label=["feature"])
 arma = ARMA(lag=1, rg=Generator(PCG64(3)), dim_label=["d0"], feature_label=["feature"])
+# the forecast of the true process, the floor of the scores
+oracle = Oracle(dgp)
+forecasters = [constant, arma, oracle]
 
 config = ExperimentConfig(
     general=General(data_path=DATA_PATH),
     generate=Stage(models=[dgp], params={"N": N}),
-    train=Stage(models=[constant, arma], input_loaders_params={"end_index": TRAIN_END}),
+    train=Stage(models=forecasters, input_loaders_params={"end_index": TRAIN_END}),
     forecast=Stage(
-        models=[constant, arma],
+        models=forecasters,
         params={"T": HOLDOUT},
         input_loaders_params={"end_index": TRAIN_END},
     ),
@@ -64,4 +72,4 @@ if __name__ == "__main__":
         for model, per_feature in per_model.items():
             for feature, scores in per_feature.items():
                 line = "  ".join(f"{k}={v:.4f}" for k, v in scores.items())
-                print(f"  {model:10s} {feature:8s} {line}")
+                print(f"  {model:15s} {feature:8s} {line}")
