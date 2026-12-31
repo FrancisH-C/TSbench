@@ -51,6 +51,7 @@ notebook = ["ipywidgets"]
 R = ["rpy2[all]; sys_platform != 'win32'"]
 keras = ["tensorflow"]
 arch = ["arch>=5.6"]
+sktime = ["sktime>=0.30"]
 all = [
     "flake8",
     "pytest",
@@ -62,6 +63,7 @@ all = [
     "rpy2[all]; sys_platform != 'win32'",
     "tensorflow",
     "arch>=5.6",
+    "sktime>=0.30",
 ]
 
 [project.urls]

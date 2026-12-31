@@ -60,6 +60,13 @@ To expose the environment as a Jupyter kernel:
 
    python -m pip install "TSbench[arch]"
 
+``SktimeModel``, which forecasts with any forecaster of the package
+`sktime <https://www.sktime.net/>`_, needs the ``sktime`` extra:
+
+.. code-block:: shell
+
+   python -m pip install "TSbench[sktime]"
+
 R support (rGARCH)
 ------------------
 
