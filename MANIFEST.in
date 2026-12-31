@@ -1,0 +1,5 @@
+# The source distribution holds the package, its README and license, and the
+# citation metadata. The tests need the rest of the repository (the examples,
+# the documentation), which the archives of GitHub and Zenodo hold.
+include CITATION.cff
+prune tests

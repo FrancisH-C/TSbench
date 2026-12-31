@@ -2,6 +2,13 @@ cff-version: 1.2.0
 title: "TSbench: Time Series Benchmark in Python"
 message: "If you use this software, please cite it using the metadata from this file."
 type: software
+abstract: >-
+  TSbench benchmarks models of time series in a closed loop: the same models
+  generate series from known processes and forecast them, so that forecasters
+  are scored against the truth. It offers ARMA, GARCH, multivariate GARCH and
+  the volatility models of arch, the GARCH of R's rugarch, Monte Carlo
+  replications, metrics for point, volatility and probabilistic forecasts,
+  Diebold-Mariano tests and the model confidence set.
 authors:
   - given-names: Francis
     family-names: Huot-Chantal

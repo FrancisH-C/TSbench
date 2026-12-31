@@ -1,8 +1,9 @@
 # TSbench
 
+[![PyPI](https://img.shields.io/pypi/v/TSbench.svg)](https://pypi.org/project/TSbench/)
 [![Tests](https://github.com/FrancisH-C/TSbench/actions/workflows/python-package.yml/badge.svg)](https://github.com/FrancisH-C/TSbench/actions/workflows/python-package.yml)
 [![Docs](https://github.com/FrancisH-C/TSbench/actions/workflows/docs.yml/badge.svg)](https://francish-c.github.io/TSbench/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/FrancisH-C/TSbench/blob/main/LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 
 A Python framework for benchmarking time series forecasting and generation models.
@@ -23,23 +24,32 @@ TSbench enables a unified *generate-and-benchmark* workflow where models serve a
 
 ## Quick Start
 
-Set up a virtual environment and install TSbench:
+Set up a virtual environment and install TSbench from PyPI:
 
 ```shell
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install .
+python -m pip install TSbench
 ```
 
-Install from the package root. The bracketed extras are optional and can be combined (e.g. `.[test,docs]`):
+The bracketed extras are optional and can be combined (e.g. `"TSbench[arch,notebook]"`):
 
 ```shell
-python -m pip install .[test]     # + test suite dependencies (pytest)
-python -m pip install .[docs]     # + Sphinx documentation toolchain
-python -m pip install .[notebook] # + ipywidgets, for the notebooks and visualize_loader
-python -m pip install .[arch]     # + arch, for ArchModel
-python -m pip install .[all]      # everything (test + docs + notebook + R + keras + arch)
-python -m pip install -e .[all]   # editable install for development
+python -m pip install "TSbench[notebook]" # + ipywidgets, for the notebooks and visualize_loader
+python -m pip install "TSbench[arch]"     # + arch, for ArchModel
+python -m pip install "TSbench[R]"        # + rpy2, for rGARCH (see R Integration below)
+python -m pip install "TSbench[keras]"    # + TensorFlow, for the Keras models
+python -m pip install "TSbench[all]"      # everything (test + docs + notebook + R + keras + arch)
+```
+
+For development, install from a clone of the repository, in editable mode:
+
+```shell
+git clone https://github.com/FrancisH-C/TSbench
+cd TSbench
+python -m pip install -e .[test]     # + test suite dependencies (pytest)
+python -m pip install -e .[docs]     # + Sphinx documentation toolchain
+python -m pip install -e .[all]      # everything
 ```
 
 For virtual environment setup (including Windows/conda and a Jupyter kernel), see the [installation guide](https://francish-c.github.io/TSbench/installation.html).
@@ -79,9 +89,9 @@ A [case study](https://francish-c.github.io/TSbench/case_study.html) runs TSbenc
 
 Example notebooks:
 
-- [TSdata usage](notebooks/TSdata/example_TSdata.ipynb) — loading, storing, and querying time series data
-- [TSmodels usage](notebooks/TSmodels/example_TSmodels.ipynb) — defining, generating, training, and forecasting
-- [Experiment pipeline](notebooks/experiment/example_experiment.ipynb) — configuring and running a full experiment
+- [TSdata usage](https://github.com/FrancisH-C/TSbench/blob/main/notebooks/TSdata/example_TSdata.ipynb) — loading, storing, and querying time series data
+- [TSmodels usage](https://github.com/FrancisH-C/TSbench/blob/main/notebooks/TSmodels/example_TSmodels.ipynb) — defining, generating, training, and forecasting
+- [Experiment pipeline](https://github.com/FrancisH-C/TSbench/blob/main/notebooks/experiment/example_experiment.ipynb) — configuring and running a full experiment
 
 ## R Integration
 
@@ -91,21 +101,21 @@ The quick path on Linux, once a recent R is installed:
 
 ```shell
 R -e 'install.packages(c("jsonlite","rugarch"), repos="https://cloud.r-project.org")'
-python -m pip install .[R]
+python -m pip install "TSbench[R]"
 ```
 
 On Windows, install R from CRAN, put its `bin` directory on the `PATH` (or set `R_HOME`), then:
 
 ```shell
 Rscript -e "install.packages(c('jsonlite','rugarch'), repos='https://cloud.r-project.org')"
-python -m pip install .
+python -m pip install TSbench
 ```
 
 For the complete step-by-step guide on Ubuntu, Windows and other systems see [Installing R support](https://francish-c.github.io/TSbench/installation.html).
 
 ## Running Tests
 
-For development, install the test dependencies, then run the suite from the package root:
+For development, install the test dependencies in a clone of the repository, then run the suite from its root:
 
 ```shell
 python -m pip install -e .[test]
@@ -118,7 +128,7 @@ python -m pytest --run-all            # everything
 
 ## Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+Contributions are welcome. See [CONTRIBUTING.md](https://github.com/FrancisH-C/TSbench/blob/main/CONTRIBUTING.md) for guidelines.
 
 ## Citation
 
@@ -133,8 +143,8 @@ If you use TSbench in your research, please cite it:
 }
 ```
 
-See [CITATION.cff](CITATION.cff) for the full citation metadata.
+See [CITATION.cff](https://github.com/FrancisH-C/TSbench/blob/main/CITATION.cff) for the full citation metadata.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/FrancisH-C/TSbench/blob/main/LICENSE)
