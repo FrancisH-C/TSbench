@@ -17,6 +17,11 @@ A forecast 20 steps ahead of a stationary ARMA soon reverts to its mean, so
 the means of the forecasters are close. ``Experiment.results_frame()`` holds
 every replication, and comparing the forecasters replication by replication
 is more precise than comparing their means.
+
+The oracle forecasts with the true process. ``Experiment.excess_summary()``
+gives the loss of each forecaster in excess of that of the oracle, the part of
+its loss that a better model could remove, computed replication by
+replication.
 """
 
 from pathlib import Path
@@ -25,7 +30,7 @@ from numpy.random import PCG64, Generator
 
 from TSbench.experiment import Experiment, ExperimentConfig, General, Output, Stage
 from TSbench.metrics import mae, rmse
-from TSbench.TSmodels import ARMA, Constant
+from TSbench.TSmodels import ARMA, Constant, Oracle
 
 DATA_PATH = str(Path(__file__).parent / "data" / "monte_carlo")
 
@@ -37,12 +42,13 @@ REPLICATIONS = 50
 # Data-generating process: x[t] = 0.75 x[t-1] - 0.25 x[t-2] + z[t] + 0.3 z[t-1].
 dgp = ARMA(ar=[1, -0.75, 0.25], ma=[1, 0.3], name="ARMA(2,1)")
 
-# Competing forecasters: a constant baseline, an ARMA of the right orders, and
-# a misspecified AR(1).
+# Competing forecasters: a constant baseline, an ARMA of the right orders, a
+# misspecified AR(1), and the oracle, which knows the process.
 constant = Constant(rg=Generator(PCG64(2)))
 arma = ARMA(p=2, q=1, rg=Generator(PCG64(3)), name="ARMA21")
 ar1 = ARMA(p=1, q=0, rg=Generator(PCG64(4)), name="AR1")
-forecasters = [constant, arma, ar1]
+oracle = Oracle(dgp, name="Oracle")
+forecasters = [constant, arma, ar1, oracle]
 
 window = {"end_index": TRAIN_END}
 config = ExperimentConfig(
@@ -76,3 +82,7 @@ if __name__ == "__main__":
         difference = maes[model] - maes["Constant"]
         se = difference.std(ddof=1) / len(difference) ** 0.5
         print(f"MAE of {model} minus Constant: {difference.mean():.4f} (se {se:.4f})")
+
+    # The loss in excess of that of the oracle, replication by replication:
+    # its mean, its standard error and the mean ratio of the losses
+    print(exp.excess_summary().round(4))

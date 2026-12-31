@@ -802,6 +802,87 @@ class Experiment:
         summary["se"] = summary["std"] / np.sqrt(summary["n"])
         return summary
 
+    def excess_loss(self, reference=None):
+        """The loss of each model in excess of that of a reference, the oracle.
+
+        The metrics are losses: lower is better. Against the oracle, which
+        forecasts with the true process (see ``TSbench.TSmodels.Oracle``), the
+        excess loss of a model is the part of its loss that a better model
+        could remove, and its ratio how many times the loss of the oracle it
+        is. The excess is computed in each replication, before any average, so
+        that the noise that the model and the reference share cancels.
+
+        Args:
+            reference (str, optional): The name of the reference model. By
+                default, the oracles of the forecast stage: for each series,
+                the one that forecasts it.
+
+        Returns:
+            pd.DataFrame: One row per ID, model, feature and metric that the
+            reference has too, with the columns of ``results_frame``, then
+            ``reference`` (its name), ``reference_value`` (its loss),
+            ``excess`` (``value - reference_value``) and ``ratio``
+            (``value / reference_value``, NaN when the loss of the reference
+            is 0). The reference has no row.
+
+        Raises:
+            ValueError: If ``reference`` is not given and the forecast stage
+                has no oracle.
+
+        """
+        if reference is None:
+            from TSbench.TSmodels.oracle import Oracle
+
+            references = [
+                str(model)
+                for model in self.forecast.models
+                if isinstance(model, Oracle)
+            ]
+            if not references:
+                raise ValueError(
+                    "The forecast stage has no Oracle: give the name of the "
+                    "reference model"
+                )
+        else:
+            references = [str(reference)]
+
+        frame = self.results_frame()
+        keys = ["ID", "feature", "metric"]
+        is_reference = frame["model"].isin(references)
+        reference_rows = frame.loc[is_reference, keys + ["model", "value"]]
+        reference_rows = reference_rows.rename(
+            columns={"model": "reference", "value": "reference_value"}
+        )
+        excess = frame.loc[~is_reference].merge(reference_rows, on=keys, how="inner")
+        excess["excess"] = excess["value"] - excess["reference_value"]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ratio = excess["value"] / excess["reference_value"]
+        excess["ratio"] = ratio.where(excess["reference_value"] != 0)
+        return excess.reset_index(drop=True)
+
+    def excess_summary(self, reference=None):
+        """Statistics of the excess losses over the replications of each series.
+
+        Args:
+            reference (str, optional): The reference model, as in
+                ``excess_loss``. By default, the oracles of the forecast
+                stage.
+
+        Returns:
+            pd.DataFrame: Indexed by ``(series, model, feature, metric)``, with
+            the columns ``n`` (number of replications), ``mean``, ``std``
+            and ``se`` of the excess loss, as in ``summary``, and
+            ``mean_ratio``, the mean of the ratios.
+
+        """
+        groups = self.excess_loss(reference).groupby(
+            ["series", "model", "feature", "metric"], sort=False
+        )
+        summary = groups["excess"].agg(n="count", mean="mean", std="std")
+        summary["se"] = summary["std"] / np.sqrt(summary["n"])
+        summary["mean_ratio"] = groups["ratio"].mean()
+        return summary
+
     def diebold_mariano(
         self,
         loss="squared",
