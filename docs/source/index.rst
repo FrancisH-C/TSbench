@@ -1,17 +1,23 @@
 Welcome to TSbench's documentation!
 ===================================
 
-Dataloader and dataset manipulation for timeseries.
-Test
+TSbench is a Python framework for benchmarking models that generate and forecast
+time series.
 
-Package from https://github.com/FrancisH-C/TSbench.
+The source code is at https://github.com/FrancisH-C/TSbench.
 
 Purpose
 -------
 
-Having a simple interface for simple and common timeseries manipulation.
-For example, adding/removing a timeseries, looping through multiple
-timeseries, parallel execution, data formatting, etc.
+Generate time series from a known process, forecast them, and score the
+forecasts against that process. An experiment runs these steps from one
+configuration, over many replications if needed, and tests whether a forecaster
+is more accurate than another.
+
+The package also stores the series: its loaders add, remove, select and format
+time series, and process them in parallel.
+
+Start with the :doc:`quickstart`, then see the :doc:`examples`.
 
 Contents
 --------

@@ -1,7 +1,3 @@
-.. raw:: org
-
-   #+property: header-args :tangle yes
-
 Quickstart
 ==========
 
@@ -42,11 +38,10 @@ The collection of all the data stored in a single path is called the
 The data
 ~~~~~~~~
 
-The ``datatype`` refers type of the data which informs about the
-structure of the data. A given ``datatype`` as the exact same
-``features``. ``Datatype`` is a collection of multiple categories of
-input from different ``ID``. The ``datatype`` can be stored in a
-sequence of ``split``.
+The ``datatype`` tells the structure of the data: all the data of a
+``datatype`` has the same ``features``. A ``datatype`` is a collection of
+time series, each with its own ``ID``. It can be stored in several files,
+named by its ``split_pattern``.
 
 The Metadata
 ~~~~~~~~~~~~
@@ -57,11 +52,11 @@ Every dataset has ``metadata`` that gives information about every
 ::
 
    datatype = "Stocks"
-   split = ["date1", "date2"]
-   ID = ["ABC", "XYZ"]
+   split_pattern = ["date1", "date2"]
+   IDs = ["ABC", "XYZ"]
    features = ["side", "quantity", "price"]
 
-Note that the data is separated on two files using the split.
+Here, the data is in two files, one for each name of ``split_pattern``.
 
 Usage
 -----
@@ -73,21 +68,20 @@ Initialization
 
 .. code:: python
 
-   import numpy as np
    import pandas as pd
-   from TSbench import TSloader, DataFormat
+   from TSbench import LoaderTSdf
 
 .. code:: python
 
    path = "data/quickstart/"
    datatype = "Stock"
-   loader = TSloader(path, datatype)
+   loader = LoaderTSdf(path, datatype)
 
 Add data
 ~~~~~~~~
 
-Two different way to add data are presented, starting with the most
-useful.
+The data is a DataFrame indexed by ``(ID, timestamp, dim)``. Three ways to add
+data are presented, starting with the most useful.
 
 #. Add ID
 
@@ -100,19 +94,20 @@ useful.
       df_ID = pd.DataFrame(data=d_ID)
       print(df_ID)
 
-   Add to a given ID
+   Add it to a given ID. Without a ``timestamp`` column, the rows are numbered
+   from 0, and without a ``dim`` column, the series has one dimension, ``"0"``.
 
    .. code:: python
 
       ID = "added_ID"
-      loader.add_ID(df_ID, ID=ID, collision="overwrite")
+      loader.add_data(df_ID, ID=ID, collision="overwrite")
       print(loader.df) # in memory
 
 #. Add feature
 
-   It is definitely easier to add the datatype correctly in the first
-   place than to use ``add_feature``. Here, we add feature for
-   ``name1``.
+   It is easier to add every feature at once than to use ``add_feature``. Here,
+   we add a feature to ``added_ID``. The feature is missing (``NaN``) at the
+   timestamps that the DataFrame does not have.
 
    Create a DataFrame
 
@@ -120,7 +115,7 @@ useful.
 
       ID = "added_ID"
       feature = "added_feature"
-      d_feature = {"timestamp": list(map(str, range(4))), feature: list(range(10, 14))}
+      d_feature = {"timestamp": list(range(4)), feature: list(range(10, 14))}
       df_feature = pd.DataFrame(data=d_feature)
 
    .. code:: python
@@ -128,28 +123,26 @@ useful.
       loader.add_feature(df_feature, ID=ID, feature=feature)
       print(loader.df)
 
-   :RESULTS:
+#. Add several IDs
 
-#. Add datatype
+   Create a DataFrame with a column ``ID``
 
-   #. Create a complete datatype
+   .. code:: python
 
-      .. code:: python
+      d_IDs = {
+          "ID": ["name1"] * 5 + ["name2"] * 5,
+          "timestamp": list(range(5)) * 2,
+          "feature0": list(range(10)),
+          "feature1": list(range(10, 20)),
+      }
+      df_IDs = pd.DataFrame(data=d_IDs)
+      print(df_IDs)
 
-         d_dtype = {"ID": np.hstack((["name1" for _ in range(5)],
-                            ["name2" for _ in range(5)])),
-                 "dim" : ["0" for _ in range(10)],
-                "timestamp": list(map(str, range(0,10))),
-                "feature0": list(range(10)), "feature1": list(range(10,20))}
+   .. code:: python
 
-         df_dtype = pd.DataFrame(data=d_dtype)
-         print(df_dtype)
-
-      .. code:: python
-
-         loader.initialize_datatype(df=df_dtype)
-         print(loader.df)
-         print(loader.metadata)
+      loader.add_data(df_IDs)
+      print(loader.df)
+      print(loader.metadata)
 
 Read and write data
 ~~~~~~~~~~~~~~~~~~~
@@ -166,11 +159,17 @@ Read and write data
 
    .. code:: python
 
-      read_loader = TSloader(path, datatype, permission="read")
+      read_loader = LoaderTSdf(path, datatype, permission="read")
 
    .. code:: python
 
       print(read_loader.df)
+
+   Select a part of the data
+
+   .. code:: python
+
+      print(read_loader.get_timeseries(IDs=["name1"], features=["feature0"], end=2))
 
 #. Read metadata
 
@@ -180,6 +179,8 @@ Read and write data
    .. code:: python
 
       print(read_loader.metadata)
+
+#. Remove the dataset
 
    Remove the data for future runs
 
@@ -202,10 +203,13 @@ and editor autocomplete.
 
    from TSbench.experiment import Experiment, ExperimentConfig, General, Stage, Output
    from TSbench.metrics import mae, rmse
-   from TSbench.TSmodels import ARMA
+   from TSbench.TSmodels import ARMA, Constant
 
    model = ARMA(
        lag=1, rg=Generator(PCG64(1234)), dim_label=["d0"], feature_label=["feature"]
+   )
+   baseline = Constant(
+       rg=Generator(PCG64(5678)), dim_label=["d0"], feature_label=["feature"]
    )
 
    config = ExperimentConfig(
@@ -213,9 +217,11 @@ and editor autocomplete.
        generate=Stage(models=[model], params={"N": 100}),
        # Train on the first 80 points and forecast the last 20, so the forecast
        # overlaps the generated values and can be scored.
-       train=Stage(models=[model], input_loaders_params={"end_index": 80}),
+       train=Stage(models=[model, baseline], input_loaders_params={"end_index": 80}),
        forecast=Stage(
-           models=[model], params={"T": 20}, input_loaders_params={"end_index": 80}
+           models=[model, baseline],
+           params={"T": 20},
+           input_loaders_params={"end_index": 80},
        ),
        output=Output(metrics=[mae, rmse]),
    )
@@ -280,10 +286,12 @@ series, and every forecaster is trained, run and scored on each of them:
 
    config = ExperimentConfig(
        general=General(data_path="data/exp/"),
-       generate=Stage(models=[model], params={"N": 100}, replications=200, seed=1),
-       train=Stage(models=[model], input_loaders_params={"end_index": 80}),
+       generate=Stage(models=[model], params={"N": 100}, replications=50, seed=1),
+       train=Stage(models=[model, baseline], input_loaders_params={"end_index": 80}),
        forecast=Stage(
-           models=[model], params={"T": 20}, input_loaders_params={"end_index": 80}
+           models=[model, baseline],
+           params={"T": 20},
+           input_loaders_params={"end_index": 80},
        ),
        output=Output(metrics=[mae, rmse]),
    )

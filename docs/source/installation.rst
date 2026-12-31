@@ -31,8 +31,8 @@ To expose the environment as a Jupyter kernel:
    python -m pip install ipykernel ipython
    python -m ipykernel install --name TSbench --user
 
-The notebooks and ``TSbench.output.visualize.visualize_loader`` also need
-``ipywidgets``, from the ``notebook`` extra:
+``TSbench.output.visualize.visualize_loader`` also needs ``ipywidgets``, from the
+``notebook`` extra:
 
 .. code-block:: shell
 
