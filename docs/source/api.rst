@@ -52,7 +52,11 @@ API
     :skip: ModuleType
 
 .. automodapi:: TSbench.TSmodels.adapters.sktime_model
-    :skip: ForecastingModel
+    :skip: SeriesAdapter
+    :skip: ModuleType
+
+.. automodapi:: TSbench.TSmodels.adapters.darts_model
+    :skip: SeriesAdapter
     :skip: ModuleType
 
 .. automodapi:: TSbench.TSmodels.deep_learning.keras_model

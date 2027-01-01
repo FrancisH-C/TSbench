@@ -5,13 +5,13 @@ from __future__ import annotations
 import copy
 import importlib
 from types import ModuleType
-from typing import Any, Optional
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from TSbench.TSdata.data import AnyData
-from TSbench.TSmodels.models import ForecastingModel
+from TSbench.TSmodels.adapters._series import SeriesAdapter, continues
 
 
 def _sktime_forecasting() -> ModuleType:
@@ -29,7 +29,7 @@ def _sktime_forecasting() -> ModuleType:
         ) from error
 
 
-class SktimeModel(ForecastingModel):
+class SktimeModel(SeriesAdapter):
     """A forecaster of the package sktime.
 
     sktime gathers many forecasters behind one interface: exponential
@@ -80,7 +80,6 @@ class SktimeModel(ForecastingModel):
     """
 
     forecaster: Any
-    std: bool
     fitted: list[Any]
     _train_series: list[pd.Series]
 
@@ -91,7 +90,6 @@ class SktimeModel(ForecastingModel):
                 "`forecaster` must be a forecaster of sktime, not "
                 f"{type(forecaster).__name__}."
             )
-        self.std = std
         if std and not forecaster.get_tag("capability:pred_int", False):
             raise ValueError(
                 f"{type(forecaster).__name__} has no prediction intervals: "
@@ -100,61 +98,7 @@ class SktimeModel(ForecastingModel):
         self.forecaster = forecaster.clone()
         if "name" not in model_args:
             model_args["name"] = type(forecaster).__name__
-        super().__init__(**model_args)
-
-    def set_feature_label(self, feature_label: Optional[list[str]] = None) -> None:
-        expected = 2 if self.std else 1
-        if feature_label is None:
-            feature_label = ["returns", "vol"][:expected]
-        if len(feature_label) != expected:
-            raise ValueError(f"Need 'feature_label' with {expected} entries")
-        self.feature_label = np.array(feature_label)
-
-    def set_data(
-        self,
-        data: Optional[AnyData] = None,
-        reset_timestamp: bool = True,
-        collision: str = "overwrite",
-    ) -> AnyData:
-        """Set the data of the model, as `BaseModel.set_data` does.
-
-        With ``std=True``, data without the standard deviation, such as the
-        returns alone, gets it as missing values: the model reads only the
-        first feature.
-
-        """
-        if self.std and isinstance(data, pd.DataFrame) and data.size > 0:
-            target, std = self.feature_label
-            if target in data.columns and std not in data.columns:
-                data = data.assign(**{std: np.nan})
-        elif self.std and isinstance(data, np.ndarray) and data.size > 0:
-            values = np.asarray(data, dtype=float).reshape(len(data), self.dim, -1)
-            if values.shape[2] == 1:
-                data = [values[:, :, 0], np.full((len(values), self.dim), np.nan)]
-        return super().set_data(
-            data=data, reset_timestamp=reset_timestamp, collision=collision
-        )
-
-    def _series(self) -> list[pd.Series]:
-        """Return the first feature of each dimension, indexed by timestamp.
-
-        Missing values at the start or the end are dropped.
-
-        """
-        values = np.asarray(
-            self.get_data(tstype=np.ndarray, features=self.feature_label[:1]),
-            dtype=float,
-        ).reshape(-1, self.dim)
-        index = pd.Index(np.asarray(self.get_timestamp(), dtype=np.int64))
-        series = []
-        for d in range(self.dim):
-            y = pd.Series(values[:, d], index=index)
-            valid = y.notna().to_numpy()
-            if not valid.any():
-                raise ValueError("The model holds no data to forecast from.")
-            first, last = valid.argmax(), len(valid) - valid[::-1].argmax()
-            series.append(y.iloc[first:last])
-        return series
+        super().__init__(std=std, **model_args)
 
     def train(self) -> "SktimeModel":
         """Fit a copy of the forecaster on each dimension of the data held.
@@ -198,7 +142,7 @@ class SktimeModel(ForecastingModel):
         for d, (fitted, train_y, y) in enumerate(
             zip(self.fitted, self._train_series, self._series(), strict=True)
         ):
-            if _continues(y, train_y):
+            if continues(y, train_y):
                 forecaster = copy.deepcopy(fitted)
                 new = y[y.index > forecaster.cutoff[0]]
                 if len(new) > 0:
@@ -214,20 +158,3 @@ class SktimeModel(ForecastingModel):
         return self.set_data(
             data=data, reset_timestamp=reset_timestamp, collision=collision
         )
-
-
-def _continues(y: pd.Series, train_y: pd.Series) -> bool:
-    """Whether the series `y` continues the training series `train_y`.
-
-    It does when it ends at or after the end of the training data and agrees
-    with it on the timestamps they share, of which there is at least one.
-
-    """
-    if y.index[-1] < train_y.index[-1]:
-        return False
-    common = y.index.intersection(train_y.index)
-    return len(common) > 0 and np.allclose(
-        y.loc[common].to_numpy(dtype=float),
-        train_y.loc[common].to_numpy(dtype=float),
-        equal_nan=True,
-    )
