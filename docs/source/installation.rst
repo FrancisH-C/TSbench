@@ -76,6 +76,14 @@ N-BEATS, also need ``pip install "darts[torch]"``.
 
    python -m pip install "TSbench[darts]"
 
+``StatsForecastModel``, which forecasts with any model of the package
+`statsforecast <https://nixtlaverse.nixtla.io/statsforecast/>`_, needs the
+``statsforecast`` extra:
+
+.. code-block:: shell
+
+   python -m pip install "TSbench[statsforecast]"
+
 R support (rGARCH)
 ------------------
 

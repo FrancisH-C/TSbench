@@ -10,8 +10,13 @@ from TSbench.TSmodels.simple import Constant
 # R is needed only to train or forecast: rpy2 and R are imported on first use
 from TSbench.TSmodels.R import rGARCH
 
-# arch, Darts and sktime are imported when an adapter is created
-from TSbench.TSmodels.adapters import ArchModel, DartsModel, SktimeModel
+# arch, Darts, sktime and statsforecast are imported when an adapter is created
+from TSbench.TSmodels.adapters import (
+    ArchModel,
+    DartsModel,
+    SktimeModel,
+    StatsForecastModel,
+)
 from TSbench.TSmodels.oracle import Oracle
 from TSbench.TSmodels.point_process import Deterministic, PointProcess
 
@@ -28,6 +33,7 @@ __all__ = [
     "ArchModel",
     "DartsModel",
     "SktimeModel",
+    "StatsForecastModel",
     "Constant",
     "Oracle",
     "Deterministic",

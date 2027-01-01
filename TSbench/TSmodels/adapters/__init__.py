@@ -3,5 +3,6 @@
 from TSbench.TSmodels.adapters.arch_model import ArchModel
 from TSbench.TSmodels.adapters.darts_model import DartsModel
 from TSbench.TSmodels.adapters.sktime_model import SktimeModel
+from TSbench.TSmodels.adapters.statsforecast_model import StatsForecastModel
 
-__all__ = ["ArchModel", "DartsModel", "SktimeModel"]
+__all__ = ["ArchModel", "DartsModel", "SktimeModel", "StatsForecastModel"]
