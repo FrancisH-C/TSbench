@@ -67,6 +67,15 @@ To expose the environment as a Jupyter kernel:
 
    python -m pip install "TSbench[sktime]"
 
+``DartsModel``, which forecasts with any model of the package
+`Darts <https://unit8co.github.io/darts/>`_, needs the ``darts`` extra. It
+installs the core of Darts, without PyTorch: its neural networks, such as
+N-BEATS, also need ``pip install "darts[torch]"``.
+
+.. code-block:: shell
+
+   python -m pip install "TSbench[darts]"
+
 R support (rGARCH)
 ------------------
 

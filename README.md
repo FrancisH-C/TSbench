@@ -15,6 +15,7 @@ TSbench enables a unified *generate-and-benchmark* workflow where models serve a
 - **Dual generate/forecast models** — the same model (ARMA, Constant, ArchModel) generates synthetic data *and* forecasts it, enabling evaluation where the true DGP is known. The GARCH models only generate, and rGARCH and the Keras models only forecast
 - **Volatility models of `arch`** — `ArchModel` estimates, forecasts and simulates the univariate models of the `arch` package: GARCH, GJR-GARCH, EGARCH, APARCH and others, with normal, Student t, skewed t or GED errors
 - **Forecasters of `sktime`** — `SktimeModel` brings any `sktime` forecaster into an experiment, such as exponential smoothing, ARIMA, Theta or the wrappers of statsforecast, with the standard deviation of its forecast when the forecaster has prediction intervals
+- **Models of `Darts`** — `DartsModel` does the same for the models of `Darts`: statistical models, regressions on lagged values and, with PyTorch, neural networks such as N-BEATS, with the standard deviation of a probabilistic forecast
 - **Multivariate GARCH family** — VEC-GARCH, VEC-SPD-GARCH, and DCC-GARCH generators, rare in the Python ecosystem
 - **Structured time series storage** — `(ID, timestamp, dim)` MultiIndex Parquet-backed data layer with metadata tracking
 - **Cross-language integration** — R model wrappers (rGARCH, with R's rugarch, through rpy2 or Rscript) for direct Python/R comparison
@@ -40,9 +41,10 @@ The bracketed extras are optional and can be combined (e.g. `"TSbench[arch,noteb
 python -m pip install "TSbench[notebook]" # + ipywidgets, for visualize_loader
 python -m pip install "TSbench[arch]"     # + arch, for ArchModel
 python -m pip install "TSbench[sktime]"   # + sktime, for SktimeModel
+python -m pip install "TSbench[darts]"    # + Darts, without PyTorch, for DartsModel
 python -m pip install "TSbench[R]"        # + rpy2, for rGARCH (see R Integration below)
 python -m pip install "TSbench[keras]"    # + TensorFlow, for the Keras models
-python -m pip install "TSbench[all]"      # everything (test + docs + notebook + R + keras + arch + sktime)
+python -m pip install "TSbench[all]"      # everything (test + docs + notebook + R + keras + arch + sktime + darts)
 ```
 
 For development, install from a clone of the repository, in editable mode:
