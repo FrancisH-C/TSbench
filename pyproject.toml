@@ -54,6 +54,7 @@ arch = ["arch>=5.6"]
 sktime = ["sktime>=0.30"]
 # the core of Darts, without PyTorch: darts[torch] adds its neural networks
 darts = ["u8darts>=0.30"]
+statsforecast = ["statsforecast>=1.7"]
 all = [
     "flake8",
     "pytest",
@@ -67,6 +68,7 @@ all = [
     "arch>=5.6",
     "sktime>=0.30",
     "u8darts>=0.30",
+    "statsforecast>=1.7",
 ]
 
 [project.urls]
