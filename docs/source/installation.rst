@@ -108,6 +108,21 @@ above):
 
    python -m pip install "TSbench[darts,chronos]" "darts[torch]"
 
+``TimesFMModel``, which forecasts with the pretrained model
+`TimesFM 2.5 <https://github.com/google-research/timesfm>`_, needs the
+``timesfm`` extra, which also installs PyTorch, best in its version for CPU
+on a machine without a GPU:
+
+.. code-block:: shell
+
+   python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+   python -m pip install "TSbench[timesfm]"
+
+The model downloads its weights, 925 MB under the Apache 2.0 license, from the
+Hugging Face Hub on first use. The weights of TimesFM 3.0 have a
+non-commercial license, and its code is not on PyPI: TimesFMModel does not
+load it.
+
 R support (rGARCH)
 ------------------
 

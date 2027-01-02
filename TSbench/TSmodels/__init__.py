@@ -17,6 +17,7 @@ from TSbench.TSmodels.adapters import (
     DartsModel,
     SktimeModel,
     StatsForecastModel,
+    TimesFMModel,
 )
 from TSbench.TSmodels.oracle import Oracle
 from TSbench.TSmodels.point_process import Deterministic, PointProcess
@@ -36,6 +37,7 @@ __all__ = [
     "DartsModel",
     "SktimeModel",
     "StatsForecastModel",
+    "TimesFMModel",
     "Constant",
     "Oracle",
     "Deterministic",
