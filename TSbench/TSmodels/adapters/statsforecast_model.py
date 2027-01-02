@@ -90,7 +90,7 @@ class StatsForecastModel(SeriesAdapter):
 
     Examples:
         >>> from statsforecast.models import AutoETS
-        >>> arma = ARMA(lag=1, ar=[0.6], ma=[0.0])
+        >>> arma = ARMA(ar=[1, -0.6], ma=[1])
         >>> arma.generate(500)
         >>> model = StatsForecastModel(AutoETS(), std=True)
         >>> model.set_data(arma.get_data())
