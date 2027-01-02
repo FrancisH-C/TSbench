@@ -11,15 +11,21 @@ predict, one day ahead, the volatility of the equally weighted portfolio:
 
 The correlation is either constant, so that the CCC is the right model, or
 dynamic. Every forecaster is estimated again every day, on the last 1000
-days, and forecasts the next one, over 500 days.
+days, and forecasts the next one, over 500 days. The oracle, which knows the
+process (see `TSbench.TSmodels.Oracle`), forecasts too: its scores are the
+floor of those of the forecasters.
 
 A simulation knows the true volatility, so that the forecasts are scored
 against it, and also against the squared returns, the proxy that the real
 data would give. The script writes in ``results/``:
 
-- ``metrics.csv``: the metrics of every replication, from the experiment;
+- ``metrics.csv``: the metrics of every replication, from the experiment,
+  the oracle's included;
+- ``excess.csv``: the metrics of every forecaster minus those of the oracle,
+  in every replication;
 - ``comparisons.csv``: the Diebold-Mariano tests of every forecaster against
-  the CCC, with the true variance and with its proxy;
+  the CCC, with the true variance and with its proxy, and against the oracle,
+  with the proxy;
 - ``mcs.csv``: the model confidence sets, with both;
 - ``paths.csv``: the forecasts of the first replication;
 - ``failures.csv``: the estimations of the GARCH models that failed, and
@@ -70,6 +76,7 @@ from TSbench.experiment import (  # noqa: E402
     RollingWindow,
     Stage,
 )
+from TSbench.TSmodels import Oracle  # noqa: E402
 from TSbench.metrics import (  # noqa: E402
     crps_gaussian,
     diebold_mariano,
@@ -93,8 +100,10 @@ TEST = 500  # days forecast
 SEED = 2026
 MODELS = ["Historical", "RiskMetrics", "GARCH", "CCC"]
 BASELINE = "CCC"
+# the oracle of each scenario is "Oracle-" and its name, "Oracle" in the results
+ORACLE = "Oracle"
 ALPHA = 0.1  # level of the model confidence sets
-NAMES = ["metrics", "comparisons", "mcs", "paths", "failures"]
+NAMES = ["metrics", "excess", "comparisons", "mcs", "paths", "failures"]
 
 
 def config(block: int, replications: int, test: int, data: Path) -> ExperimentConfig:
@@ -115,6 +124,8 @@ def config(block: int, replications: int, test: int, data: Path) -> ExperimentCo
         for name, (theta1, theta2) in SCENARIOS.items()
     ]
     forecasters = [Historical(), RiskMetrics(), RobustArchModel(name="GARCH"), CCC()]
+    # the oracle of each scenario forecasts its series, and only them
+    oracles = [Oracle(generator) for generator in generators]
     # estimate on the last TRAIN days, forecast the next one, move by a day
     rolling = [
         RollingWindow(
@@ -130,7 +141,7 @@ def config(block: int, replications: int, test: int, data: Path) -> ExperimentCo
             seed=SEED + block,
         ),
         train=Stage(models=forecasters, rolling=rolling),
-        forecast=Stage(models=forecasters),
+        forecast=Stage(models=forecasters + oracles),
         output=Output(
             metrics={
                 # against the true volatility
@@ -152,6 +163,11 @@ def comparisons(exp: Experiment, offset: int, seed: int):
     only. The tests here pair them with the squared returns too, from the
     output data.
 
+    Every forecaster is tested against the CCC, with both targets, and
+    against the oracle, with the squared return only: the oracle forecasts
+    the true variance, so that its loss against it is 0. The model confidence
+    sets hold the four forecasters, not the oracle.
+
     Args:
         exp (Experiment): The experiment, run.
         offset (int): The index of its first replication.
@@ -169,6 +185,7 @@ def comparisons(exp: Experiment, offset: int, seed: int):
         df = data.xs(ID, level="ID")
         df = df.dropna(subset=[f"vol_{model}" for model in MODELS])
         forecasts = {model: df[f"vol_{model}"].to_numpy() ** 2 for model in MODELS}
+        oracle = df[f"vol_{oracle_of(series)}"].to_numpy() ** 2
         targets = {
             "true variance": df["vol"].to_numpy() ** 2,
             "squared return": df["returns"].to_numpy() ** 2,
@@ -194,6 +211,13 @@ def comparisons(exp: Experiment, offset: int, seed: int):
                     series, replication, target, model, losses[:, k].mean(),
                     mcs.p_values[k], k in mcs.included,
                 ))
+        y_true = targets["squared return"]
+        for model in MODELS:
+            result = diebold_mariano(y_true, forecasts[model], oracle, loss="qlike")
+            tests.append((
+                series, replication, "squared return", model, ORACLE, result.n,
+                result.mean_difference, result.statistic, result.p_value,
+            ))
     tests = pd.DataFrame(tests, columns=[
         "series", "replication", "target", "model", "baseline", "n",
         "mean_difference", "statistic", "p_value",
@@ -203,6 +227,11 @@ def comparisons(exp: Experiment, offset: int, seed: int):
         "included",
     ])
     return tests, sets
+
+
+def oracle_of(series: str) -> str:
+    """The name of the oracle of a series: "Oracle-" and the name of its scenario."""
+    return f"{ORACLE}-{series}"
 
 
 def replications_of(exp: Experiment) -> dict:
@@ -237,13 +266,17 @@ def evaluate_block(
     """The results of the experiment of a block, once run.
 
     Returns:
-        dict[str, pd.DataFrame]: The metrics, the tests, the sets, the failed
-        estimations and, for block 0, the paths.
+        dict[str, pd.DataFrame]: The metrics, the metrics minus those of the
+        oracle, the tests, the sets, the failed estimations and, for block 0,
+        the paths. The oracles are named "Oracle".
 
     """
     offset = block * replications
-    metrics = exp.results_frame()
+    oracles = {oracle_of(series): ORACLE for series in SCENARIOS}
+    metrics = exp.results_frame().replace({"model": oracles})
     metrics["replication"] += offset
+    excess = exp.excess_loss().replace({"reference": oracles})
+    excess["replication"] += offset
     tests, sets = comparisons(exp, offset, seed=SEED + block)
     # each forecaster is estimated once a day, on every series
     estimations = replications * len(SCENARIOS) * test
@@ -257,7 +290,7 @@ def evaluate_block(
         columns=["block", "model", "failures", "estimations"],
     )
     results = {
-        "metrics": metrics, "comparisons": tests, "mcs": sets,
+        "metrics": metrics, "excess": excess, "comparisons": tests, "mcs": sets,
         "failures": failures,
     }
     if block == 0:
