@@ -24,6 +24,7 @@ DOCS = HERE.parent.parent / "docs" / "source" / "case_study"
 
 MODELS = ["Historical", "RiskMetrics", "GARCH", "CCC"]
 BASELINE = "CCC"
+ORACLE = "Oracle"
 SCENARIOS = ["Constant", "Dynamic"]
 LEVEL = 0.05  # of the Diebold-Mariano tests
 
@@ -57,17 +58,24 @@ def mean_se(values: pd.Series, digits: int) -> str:
     return f"{values.mean():.{digits}f} ({se:.{digits}f})"
 
 
+# the metrics of the experiment: feature, metric, title and digits
+COLUMNS = [
+    ("vol", "qlike_std", "QLIKE, true variance", 4),
+    ("returns", "qlike_proxy", "QLIKE, squared return", 3),
+    ("returns", "log_score_gaussian", "Log score", 3),
+    ("returns", "crps_gaussian", "CRPS", 4),
+]
+
+
 def scores_table(metrics: pd.DataFrame) -> str:
-    """The mean of every metric over the replications, with its standard error."""
-    columns = [
-        ("vol", "qlike_std", "QLIKE, true variance", 4),
-        ("returns", "qlike_proxy", "QLIKE, squared return", 3),
-        ("returns", "log_score_gaussian", "Log score", 3),
-        ("returns", "crps_gaussian", "CRPS", 4),
-    ]
+    """The mean of every metric over the replications, with its standard error.
+
+    The forecasters, then the oracle, whose scores are the floor.
+    """
+    columns = COLUMNS
     rows = []
     for scenario in SCENARIOS:
-        for k, model in enumerate(MODELS):
+        for k, model in enumerate([*MODELS, ORACLE]):
             row = [scenario if k == 0 else "", model]
             for feature, metric, _, digits in columns:
                 values = metrics.loc[
@@ -108,6 +116,7 @@ def differences_table(sets: pd.DataFrame, tests: pd.DataFrame) -> str:
                 row.append(mean_se(difference, 4))
                 test = tests.query(
                     "series == @scenario and target == @target and model == @model"
+                    " and baseline == @BASELINE"
                 )
                 significant = test["p_value"] < LEVEL
                 better = (significant & (test["statistic"] < 0)).mean()
@@ -119,6 +128,41 @@ def differences_table(sets: pd.DataFrame, tests: pd.DataFrame) -> str:
         "Difference, true variance", "Better / worse, true variance",
         "Difference, squared return", "Better / worse, squared return",
     ]
+    return list_table(header, rows)
+
+
+def excess_table(excess: pd.DataFrame, tests: pd.DataFrame) -> str:
+    """The metrics of every forecaster minus those of the oracle.
+
+    The mean of the excess over the replications, with its standard error,
+    and the shares of replications in which a Diebold-Mariano test of the
+    QLIKE against the squared return finds the forecaster better, or worse,
+    than the oracle.
+    """
+    rows = []
+    for scenario in SCENARIOS:
+        for k, model in enumerate(MODELS):
+            row = [scenario if k == 0 else "", model]
+            # the excesses are small: 4 digits for every metric
+            for feature, metric, _, _ in COLUMNS:
+                values = excess.loc[
+                    (excess["series"] == scenario)
+                    & (excess["model"] == model)
+                    & (excess["feature"] == feature)
+                    & (excess["metric"] == metric),
+                    "excess",
+                ]
+                row.append(mean_se(values, 4))
+            test = tests.query(
+                "series == @scenario and model == @model and baseline == @ORACLE"
+            )
+            significant = test["p_value"] < LEVEL
+            better = (significant & (test["statistic"] < 0)).mean()
+            worse = (significant & (test["statistic"] > 0)).mean()
+            row.append(f"{better:.0%} / {worse:.0%}")
+            rows.append(row)
+    header = ["Correlation", "Forecaster"] + [title for *_, title, _ in COLUMNS]
+    header.append("Better / worse, squared return")
     return list_table(header, rows)
 
 
@@ -233,6 +277,7 @@ def main() -> None:
     args = parser.parse_args()
 
     metrics = pd.read_csv(args.results / "metrics.csv")
+    excess = pd.read_csv(args.results / "excess.csv")
     tests = pd.read_csv(args.results / "comparisons.csv")
     sets = pd.read_csv(args.results / "mcs.csv")
     paths = pd.read_csv(args.results / "paths.csv")
@@ -241,6 +286,7 @@ def main() -> None:
     tables = {
         "scores": scores_table(metrics),
         "differences": differences_table(sets, tests),
+        "excess": excess_table(excess, tests),
         "sets": sets_table(sets),
     }
     for name, table in tables.items():

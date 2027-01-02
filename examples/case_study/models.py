@@ -1,7 +1,8 @@
 """The data-generating process and the forecasters of the case study.
 
-They show how to extend TSbench: a generator built on DCC_GARCH, and
-forecasters built on ForecastingModel and ArchModel.
+They show how to extend TSbench: a generator built on DCC_GARCH, with the
+optimal forecast that `Oracle` needs, and forecasters built on
+ForecastingModel and ArchModel.
 """
 
 from typing import Optional
@@ -12,7 +13,7 @@ from TSbench.metrics import qlike
 from TSbench.TSmodels import DCC_GARCH, GARCH, ArchModel
 from TSbench.TSmodels.models import ForecastingModel, GeneratorModel
 
-FEATURES = ["returns", "vol", "r1", "r2", "corr"]
+FEATURES = ["returns", "vol", "r1", "r2", "corr", "vol1", "vol2"]
 
 
 class DCCPortfolio(GeneratorModel):
@@ -20,13 +21,17 @@ class DCCPortfolio(GeneratorModel):
 
     The assets follow the DCC_GARCH of TSbench: each variance follows its
     GARCH(1, 1), and the correlation follows Tse and Tsui (2002). The series
-    holds four features:
+    holds seven features:
 
     - "returns", the returns of the portfolio, w' e[t];
     - "vol", their conditional standard deviation, sqrt(w' H[t] w), which only
       a simulation gives;
     - "r1" and "r2", the returns of the two assets;
-    - "corr", their conditional correlation.
+    - "corr", their conditional correlation;
+    - "vol1" and "vol2", their conditional standard deviations.
+
+    With the last three, the conditional covariance of the assets is known,
+    so that `conditional_forecast` gives the optimal forecast, for `Oracle`.
 
     Args:
         margins (list[tuple[float, float, float]]): (C, A, B) of the GARCH(1, 1)
@@ -80,14 +85,7 @@ class DCCPortfolio(GeneratorModel):
             The data of the model: the five features.
 
         """
-        dcc = DCC_GARCH(
-            dim=2,
-            univariate=[GARCH(A=[a], B=[b], C=c) for c, a, b in self.margins],
-            R=self.R,
-            theta1=self.theta1,
-            theta2=self.theta2,
-            rg=self.rg,
-        )
+        dcc = self._dcc(rg=self.rg)
         total = N + self.burn
         dcc.generate(total)
         data = np.asarray(dcc.get_data(tstype=np.ndarray)).reshape(total, 2, -1)
@@ -98,6 +96,7 @@ class DCCPortfolio(GeneratorModel):
         H = factors @ np.transpose(factors, (0, 2, 1))
         vol = np.sqrt(np.einsum("i,tij,j->t", self.weights, H, self.weights))
         corr = H[:, 0, 1] / np.sqrt(H[:, 0, 0] * H[:, 1, 1])
+        sd = np.sqrt(np.diagonal(H, axis1=1, axis2=2))
         return self.set_data(
             data=[
                 portfolio.reshape(N, 1),
@@ -105,10 +104,66 @@ class DCCPortfolio(GeneratorModel):
                 returns[:, [0]],
                 returns[:, [1]],
                 corr.reshape(N, 1),
+                sd[:, [0]],
+                sd[:, [1]],
             ],
             reset_timestamp=reset_timestamp,
             collision=collision,
         )
+
+    def _dcc(self, rg=None) -> DCC_GARCH:
+        """The DCC_GARCH of the assets."""
+        return DCC_GARCH(
+            dim=2,
+            univariate=[GARCH(A=[a], B=[b], C=c) for c, a, b in self.margins],
+            R=self.R,
+            theta1=self.theta1,
+            theta2=self.theta2,
+            rg=rg,
+        )
+
+    def conditional_forecast(self, history: np.ndarray, T: int) -> np.ndarray:
+        """Optimal forecast of the next day, knowing the process.
+
+        The returns of the assets and their conditional covariances, from
+        "vol1", "vol2" and "corr", make the history of the DCC_GARCH, whose
+        `conditional_forecast` gives the next covariance. The forecasts of the
+        returns are 0, their mean, and those of "vol", "corr", "vol1" and
+        "vol2" their next values: exact, one day ahead.
+
+        Args:
+            history (np.ndarray): The observations, of shape `(n, 1, 7)`, with
+                the features of `feature_label`.
+            T (int): Number of days to forecast: 1 only, as for DCC_GARCH.
+
+        Returns:
+            np.ndarray: The forecast, of shape `(1, 1, 7)`.
+
+        """
+        history = np.asarray(history, dtype=float)[:, 0, :]
+        column = {feature: k for k, feature in enumerate(self.feature_label)}
+        returns = history[:, [column["r1"], column["r2"]]]
+        sd = history[:, [column["vol1"], column["vol2"]]]
+        rho = history[:, column["corr"]]
+        # the Cholesky factors of the covariances D R D, as DCC_GARCH has them
+        L = np.zeros((len(history), 2, 2))
+        L[:, 0, 0] = sd[:, 0]
+        L[:, 1, 0] = rho * sd[:, 1]
+        L[:, 1, 1] = np.sqrt(1 - rho**2) * sd[:, 1]
+        dcc_history = np.concatenate([returns[:, :, None], L], axis=2)
+        forecast = self._dcc().conditional_forecast(dcc_history, T)[0]
+        mean, L = forecast[:, 0], forecast[:, 1:]
+        H = L @ L.T
+        values = {
+            "returns": self.weights @ mean,
+            "vol": np.sqrt(self.weights @ H @ self.weights),
+            "r1": mean[0],
+            "r2": mean[1],
+            "corr": H[0, 1] / np.sqrt(H[0, 0] * H[1, 1]),
+            "vol1": np.sqrt(H[0, 0]),
+            "vol2": np.sqrt(H[1, 1]),
+        }
+        return np.array([[[values[feature] for feature in self.feature_label]]])
 
 
 class Historical(ForecastingModel):
@@ -218,7 +273,8 @@ class CCC(ForecastingModel):
     correlation is that of their standardized residuals, which stays
     constant. The forecast of the variance of the portfolio is w' D R D w,
     with D the forecast standard deviations of the assets. It forecasts the
-    five features of `DCCPortfolio`, the correlation included.
+    seven features of `DCCPortfolio`, the correlation and the standard
+    deviations of the assets included.
 
     Args:
         weights (tuple[float, float]): Weights of the portfolio.
@@ -275,7 +331,7 @@ class CCC(ForecastingModel):
             collision (str): As in `TSloader.add_data`.
 
         Returns:
-            The data of the model: the forecasts of the five features.
+            The data of the model: the forecasts of the seven features.
 
         """
         means, stds = [], []
@@ -298,6 +354,8 @@ class CCC(ForecastingModel):
                 means[0].reshape(T, 1),
                 means[1].reshape(T, 1),
                 np.full((T, 1), self.correlation),
+                stds[0].reshape(T, 1),
+                stds[1].reshape(T, 1),
             ],
             reset_timestamp=reset_timestamp,
             collision=collision,

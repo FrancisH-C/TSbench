@@ -9,7 +9,7 @@ import pytest
 from numpy.random import PCG64, Generator
 
 from tests.validation.theory import generator_like
-from TSbench.TSmodels import DCC_GARCH, GARCH
+from TSbench.TSmodels import DCC_GARCH, GARCH, Oracle
 
 arch = pytest.importorskip("arch")
 
@@ -67,8 +67,29 @@ def test_portfolio_of_the_dcc(case_study, theta):
     np.testing.assert_allclose(
         df["corr"], H[:, 0, 1] / np.sqrt(H[:, 0, 0] * H[:, 1, 1])
     )
+    np.testing.assert_allclose(df["vol1"] ** 2, H[:, 0, 0])
+    np.testing.assert_allclose(df["vol2"] ** 2, H[:, 1, 1])
     if theta == (0.0, 0.0):
         np.testing.assert_allclose(df["corr"], 0.5)
+
+
+@pytest.mark.parametrize("theta", [(0.0, 0.0), (0.05, 0.93)])
+def test_oracle_of_the_portfolio(case_study, theta):
+    """The oracle forecasts the next volatility and correlation exactly."""
+    models, _ = case_study
+    portfolio = models.DCCPortfolio(
+        MARGINS, R0, *theta, weights=(0.3, 0.7), rg=Generator(PCG64(8))
+    )
+    df = portfolio.generate(200)
+    oracle = Oracle(portfolio)
+    for t in (2, 50, 199):
+        oracle.set_data(df.iloc[:t])
+        forecast = oracle.forecast(1).iloc[0]
+        for feature in ("vol", "corr", "vol1", "vol2"):
+            assert forecast[feature] == pytest.approx(df[feature].iloc[t], rel=1e-12)
+        assert (forecast[["returns", "r1", "r2"]] == 0).all()
+    with pytest.raises(ValueError, match="one step"):
+        oracle.forecast(2)
 
 
 def test_burn_discards_the_start(case_study):
@@ -100,6 +121,8 @@ def test_ccc_forecast(case_study):
     variance = 0.25 * stds[0] ** 2 + 0.25 * stds[1] ** 2 + 0.5 * rho * stds[0] * stds[1]
     np.testing.assert_allclose(forecast["vol"], np.sqrt(variance), rtol=1e-6)
     np.testing.assert_allclose(forecast["corr"], rho, rtol=1e-6)
+    np.testing.assert_allclose(forecast["vol1"], stds[0], rtol=1e-6)
+    np.testing.assert_allclose(forecast["vol2"], stds[1], rtol=1e-6)
     assert 0.4 < rho < 0.6
 
 
@@ -146,12 +169,26 @@ def test_pipeline(case_study, tmp_path, monkeypatch):
     metrics = results["metrics"]
     assert set(metrics["series"]) == {"Constant", "Dynamic"}
     assert set(metrics["replication"]) == {0, 1}
-    assert set(metrics["model"]) == set(run.MODELS)
-    assert len(metrics) == 2 * 2 * len(run.MODELS) * 4
+    assert set(metrics["model"]) == {*run.MODELS, run.ORACLE}
+    assert len(metrics) == 2 * 2 * (len(run.MODELS) + 1) * 4
     assert np.isfinite(metrics["value"]).all()
-    # every forecaster against the CCC, for both targets
+    # the oracle forecasts the true variance
+    oracle = metrics.query("model == 'Oracle' and metric == 'qlike_std'")
+    np.testing.assert_allclose(oracle["value"], 0, atol=1e-12)
+    # every forecaster minus the oracle of its series, for every metric
+    excess = results["excess"]
+    assert len(excess) == 2 * 2 * len(run.MODELS) * 4
+    assert set(excess["reference"]) == {run.ORACLE}
+    np.testing.assert_allclose(
+        excess["excess"], excess["value"] - excess["reference_value"]
+    )
+    # every forecaster against the CCC, for both targets, and against the
+    # oracle, for the squared return
     tests = results["comparisons"]
-    assert len(tests) == 2 * 2 * 2 * (len(run.MODELS) - 1)
+    assert len(tests) == 2 * 2 * (2 * (len(run.MODELS) - 1) + len(run.MODELS))
+    against_oracle = tests[tests["baseline"] == run.ORACLE]
+    assert set(against_oracle["target"]) == {"squared return"}
+    assert set(against_oracle["model"]) == set(run.MODELS)
     assert set(tests["n"]) == {3}
     assert len(results["mcs"]) == 2 * 2 * 2 * len(run.MODELS)
     # the first replication of each series
