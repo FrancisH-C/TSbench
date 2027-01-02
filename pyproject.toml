@@ -57,6 +57,8 @@ darts = ["u8darts>=0.30"]
 statsforecast = ["statsforecast>=1.7"]
 # the pretrained models of Chronos, with PyTorch
 chronos = ["chronos-forecasting>=3.0"]
+# the pretrained model TimesFM 2.5, with PyTorch
+timesfm = ["timesfm[torch]>=2.0"]
 all = [
     "flake8",
     "pytest",
@@ -74,6 +76,7 @@ all = [
     "u8darts[torch]>=0.30",
     "statsforecast>=1.7",
     "chronos-forecasting>=3.0",
+    "timesfm[torch]>=2.0",
 ]
 
 [project.urls]

@@ -69,6 +69,11 @@ API
     :skip: ModuleType
     :skip: NormalDist
 
+.. automodapi:: TSbench.TSmodels.adapters.timesfm_model
+    :skip: SeriesAdapter
+    :skip: ModuleType
+    :skip: NormalDist
+
 .. automodapi:: TSbench.TSmodels.deep_learning.keras_model
     :skip: ForecastingModel
 
