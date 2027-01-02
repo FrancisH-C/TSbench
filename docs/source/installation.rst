@@ -84,6 +84,21 @@ N-BEATS, also need ``pip install "darts[torch]"``.
 
    python -m pip install "TSbench[statsforecast]"
 
+``ChronosModel``, which forecasts with the pretrained models of
+`Chronos <https://github.com/amazon-science/chronos-forecasting>`_, needs the
+``chronos`` extra, which installs PyTorch. On a machine without a GPU, the
+version of PyTorch for CPU is much smaller: install it first, from the index of
+PyTorch.
+
+.. code-block:: shell
+
+   python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+   python -m pip install "TSbench[chronos]"
+
+The model downloads its weights from the Hugging Face Hub on first use, from
+tens of megabytes for ``amazon/chronos-3-tiny``, the default, to gigabytes for
+the largest models.
+
 R support (rGARCH)
 ------------------
 

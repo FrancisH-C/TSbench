@@ -10,9 +10,10 @@ from TSbench.TSmodels.simple import Constant
 # R is needed only to train or forecast: rpy2 and R are imported on first use
 from TSbench.TSmodels.R import rGARCH
 
-# arch, Darts, sktime and statsforecast are imported when an adapter is created
+# the packages of the adapters are imported when an adapter is created
 from TSbench.TSmodels.adapters import (
     ArchModel,
+    ChronosModel,
     DartsModel,
     SktimeModel,
     StatsForecastModel,
@@ -31,6 +32,7 @@ __all__ = [
     "Model",
     "rGARCH",
     "ArchModel",
+    "ChronosModel",
     "DartsModel",
     "SktimeModel",
     "StatsForecastModel",

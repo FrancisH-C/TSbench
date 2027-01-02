@@ -55,6 +55,8 @@ sktime = ["sktime>=0.30"]
 # the core of Darts, without PyTorch: darts[torch] adds its neural networks
 darts = ["u8darts>=0.30"]
 statsforecast = ["statsforecast>=1.7"]
+# the pretrained models of Chronos, with PyTorch
+chronos = ["chronos-forecasting>=3.0"]
 all = [
     "flake8",
     "pytest",
@@ -69,6 +71,7 @@ all = [
     "sktime>=0.30",
     "u8darts>=0.30",
     "statsforecast>=1.7",
+    "chronos-forecasting>=3.0",
 ]
 
 [project.urls]
