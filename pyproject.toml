@@ -69,7 +69,9 @@ all = [
     "tensorflow",
     "arch>=5.6",
     "sktime>=0.30",
-    "u8darts>=0.30",
+    # with PyTorch, which Chronos installs, Darts imports its neural networks,
+    # which need its torch extra
+    "u8darts[torch]>=0.30",
     "statsforecast>=1.7",
     "chronos-forecasting>=3.0",
 ]

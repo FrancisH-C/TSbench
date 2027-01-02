@@ -70,7 +70,9 @@ To expose the environment as a Jupyter kernel:
 ``DartsModel``, which forecasts with any model of the package
 `Darts <https://unit8co.github.io/darts/>`_, needs the ``darts`` extra. It
 installs the core of Darts, without PyTorch: its neural networks, such as
-N-BEATS, also need ``pip install "darts[torch]"``.
+N-BEATS, also need ``pip install "darts[torch]"``. So does Darts itself once
+PyTorch is installed, for instance by the ``chronos`` extra: it then imports
+its neural networks, which need PyTorch Lightning.
 
 .. code-block:: shell
 
@@ -98,6 +100,13 @@ PyTorch.
 The model downloads its weights from the Hugging Face Hub on first use, from
 tens of megabytes for ``amazon/chronos-3-tiny``, the default, to gigabytes for
 the largest models.
+
+With ``DartsModel`` as well, install Darts with its ``torch`` extra (see
+above):
+
+.. code-block:: shell
+
+   python -m pip install "TSbench[darts,chronos]" "darts[torch]"
 
 R support (rGARCH)
 ------------------

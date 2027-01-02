@@ -45,6 +45,9 @@ jobs:
         python -m pip install --upgrade pip
         python -m pip install flake8 pytest
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        # the CPU build of PyTorch, for Chronos: the runner has no GPU, and the
+        # default build downloads several gigabytes of CUDA libraries
+        python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
         python -m pip install -e .[all]
         # The CDN of cloud.r-project.org can redirect a tarball to a 404, so
         # the packages come from the main CRAN server. install.packages only
